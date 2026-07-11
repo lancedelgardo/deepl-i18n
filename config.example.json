@@ -1,0 +1,17 @@
+{
+  "source_lang": "EN",
+  "output_languages": ["DE", "FR", "ES", "IT", "PT-PT"],
+  "filename_overrides": {},
+  "formality": "default",
+  "placeholder_pattern": "{{\\s*\\w+\\s*}}",
+  "context": "Optional: Describe your app so DeepL picks the right terminology and tone. Leave empty if not needed.",
+  "glossary": null,
+  "file_format": null,
+  "model_type": null,
+  "targets": {
+    "app": {
+      "input_path": "./locales/en.json",
+      "output_dir": "./locales"
+    }
+  }
+}

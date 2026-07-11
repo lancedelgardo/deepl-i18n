@@ -1,0 +1,7 @@
+{
+  "doNotTranslate": ["BeerpongMe", "Rerack", "Bracket", "Fast-Game"],
+  "terms": {
+    "Turnier": { "FR": "tournoi", "ES": "torneo", "IT": "torneo" },
+    "Liga": { "FR": "ligue", "ES": "liga", "IT": "campionato" }
+  }
+}

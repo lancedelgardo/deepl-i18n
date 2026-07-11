@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deepl-i18n"
+version = "0.1.0"
+description = "DeepL-first translation of JSON localization files, with placeholder-safety and a local-LLM fallback."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Lorenz Schubert" }]
+keywords = ["i18n", "l10n", "translation", "deepl", "localization", "json"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Localization",
+    "Environment :: Console",
+]
+dependencies = ["deepl>=1.16,<2"]
+
+[project.optional-dependencies]
+yaml = ["pyyaml>=6"]
+mcp = ["mcp>=1.2"]
+dev = ["pytest", "pyyaml>=6"]
+
+[project.urls]
+Repository = "https://github.com/lancedelgardo/deepl-i18n"
+Issues = "https://github.com/lancedelgardo/deepl-i18n/issues"
+
+[project.scripts]
+deepl-i18n = "deepl_i18n.cli:main"
+deepl-i18n-mcp = "deepl_i18n.mcp_server:main"
+
+[tool.setuptools]
+packages = ["deepl_i18n"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

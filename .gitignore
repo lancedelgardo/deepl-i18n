@@ -1,0 +1,29 @@
+# Secrets — never commit
+apikey.txt
+.env
+
+# Local machine config (paths, project context). Ship config.example.json instead.
+config.json
+
+# DeepL language-support cache (written into output dirs)
+supported_languages.json
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Tooling / assistant (project-internal, not for the public repo)
+.claude/
+memory/

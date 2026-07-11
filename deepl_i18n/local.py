@@ -1,0 +1,429 @@
+"""Uebersetzung ueber ein lokales LLM (LM Studio) statt DeepL.
+
+Spricht den OpenAI-kompatiblen Server von LM Studio an (Standard: http://localhost:1234).
+Die Key-Logik (fehlende Keys finden, obsolete entfernen, JSON-Struktur) wird aus
+core.py wiederverwendet, damit es sich wie die DeepL-Pipeline verhaelt.
+
+Standard ist der Batch-Modus: mehrere Keys werden in einem Request gebuendelt
+(weniger Overhead, konsistentere Terminologie). Keys, die der Batch nicht/kaputt
+liefert, werden automatisch einzeln nachuebersetzt.
+"""
+
+import json
+import os
+import re
+import time
+import urllib.request
+import urllib.error
+
+from . import formats
+from .core import (
+    PLACEHOLDER_PATTERN,
+    apply_translations,
+    build_glossary_entries,
+    check_placeholder_integrity,
+    collect_missing_keys,
+    count_string_keys,
+    remove_obsolete_keys,
+    _backup_if_requested,
+    _output_path,
+)
+from .errors import ConfigError
+
+# Wird vom CLI aus der Config gesetzt; von build_system_prompt und den
+# Platzhalter-Pruefungen gelesen (Kontext + Platzhalter-Regex).
+SETTINGS = None
+
+
+def _pattern():
+    return SETTINGS.placeholder_pattern if SETTINGS else PLACEHOLDER_PATTERN
+
+
+def _glossary_prompt(lang):
+    """Baut den Glossar-Teil des System-Prompts fuers lokale Modell (oder '')."""
+    if not (SETTINGS and SETTINGS.glossary):
+        return ""
+    lines = []
+    dnt = SETTINGS.glossary.get("doNotTranslate", [])
+    if dnt:
+        lines.append("- Diese Begriffe NICHT uebersetzen, exakt beibehalten: "
+                     + ", ".join(dnt) + ".")
+    entries = build_glossary_entries(SETTINGS.glossary, lang)
+    # nur die 'terms'-Zuordnungen (doNotTranslate sind schon oben abgedeckt)
+    forced = {k: v for k, v in entries.items() if k not in dnt}
+    if forced:
+        pairs = "; ".join(f"'{src}' -> '{tgt}'" for src, tgt in forced.items())
+        lines.append(f"- Diese Begriffe genau so uebersetzen: {pairs}.")
+    if not lines:
+        return ""
+    return "GLOSSAR (zwingend beachten):\n" + "\n".join(lines) + "\n\n"
+
+
+# --- LM Studio / lokales Modell -------------------------------------------
+LMSTUDIO_URL = os.environ.get("LMSTUDIO_URL", "http://localhost:1234")
+DEFAULT_MODEL = os.environ.get("LMSTUDIO_MODEL", "openai/gpt-oss-20b")
+REQUEST_TIMEOUT = 120
+MAX_RETRIES = 3
+RETRY_WAIT_SECONDS = 3
+BATCH_SIZE = 30  # Keys pro Batch-Request (via --chunk-size ueberschreibbar)
+
+# DeepL-Sprachcodes -> Klartext-Namen fuer den Prompt (Fallback: Code selbst)
+LANGUAGE_NAMES = {
+    "EN-US": "English (US)",
+    "CS": "Czech (Cestina)",
+    "FR": "French (Francais)",
+    "PT-PT": "Portuguese (Portugal)",
+    "PL": "Polish (Polski)",
+    "RU": "Russian (Russkij)",
+    "IT": "Italian (Italiano)",
+    "ES": "Spanish (Espanol)",
+    "SL": "Slovenian (Slovenscina)",
+}
+
+# Token-Verbrauch ueber einen Lauf (LM Studio liefert usage pro Request)
+TOKEN_USAGE = {"prompt": 0, "completion": 0, "reasoning": 0, "total": 0, "requests": 0}
+
+
+def reset_token_usage():
+    for k in TOKEN_USAGE:
+        TOKEN_USAGE[k] = 0
+
+
+def _record_usage(body):
+    u = body.get("usage") or {}
+    TOKEN_USAGE["prompt"] += u.get("prompt_tokens", 0)
+    TOKEN_USAGE["completion"] += u.get("completion_tokens", 0)
+    TOKEN_USAGE["total"] += u.get("total_tokens", 0)
+    details = u.get("completion_tokens_details") or {}
+    TOKEN_USAGE["reasoning"] += details.get("reasoning_tokens", 0)
+    TOKEN_USAGE["requests"] += 1
+
+
+def print_token_usage():
+    u = TOKEN_USAGE
+    print("\n=== Token-Verbrauch (lokal) ===")
+    print(f"Requests:        {u['requests']:,}")
+    print(f"Prompt-Tokens:   {u['prompt']:,}")
+    print(f"Completion:      {u['completion']:,}  (davon Reasoning: {u['reasoning']:,})")
+    print(f"Gesamt:          {u['total']:,}")
+
+
+def build_system_prompt(lang, batch=False):
+    lang_name = LANGUAGE_NAMES.get(lang, lang)
+    common_rules = (
+        "- Platzhalter der Form {{ name }} bleiben UNVERAENDERT erhalten (gleiche "
+        "Schreibweise, nicht uebersetzen, nicht verschieben falls es der Satzbau "
+        "der Zielsprache erlaubt).\n"
+        "- Klebe NIEMALS Buchstaben oder Ziffern direkt an einen Platzhalter. "
+        "Es muss ein Leerzeichen oder ein Satzzeichen zwischen Wort und {{ name }} "
+        "stehen — also 'mindestens {{value1}} Zeichen', NIEMALS 'mindesten{{value1}}s'.\n"
+        "- Nutzer werden geduzt (informelle Anrede), niemals gesiezt.\n"
+        "- Behalte fuehrende/abschliessende Leerzeichen und Zeilenumbrueche bei."
+    )
+    context = SETTINGS.context if SETTINGS else ""
+    intro = (
+        f"Du bist ein professioneller Lokalisierungs-Uebersetzer. "
+        f"Uebersetze aus dem Deutschen nach {lang_name}.\n\n"
+        + (f"{context}\n\n" if context else "")
+        + _glossary_prompt(lang)
+    )
+    if batch:
+        return (
+            intro
+            + "Der Nutzer schickt ein JSON-Objekt (Key -> deutscher Text).\n\n"
+            "WICHTIGE REGELN:\n"
+            "- Antworte mit GENAU EINEM JSON-Objekt mit DENSELBEN Keys, Werte sind die "
+            "Uebersetzungen. Kein Markdown, keine Code-Fences, keine Erklaerung.\n"
+            "- Uebersetze jeden Wert einzeln und vollstaendig; fuege keine Keys hinzu "
+            "und lasse keine weg.\n"
+            + common_rules
+        )
+    return (
+        intro
+        + "WICHTIGE REGELN:\n"
+        "- Gib AUSSCHLIESSLICH die Uebersetzung zurueck. Keine Erklaerung, keine "
+        "Anfuehrungszeichen, kein Markdown, keine Notizen.\n"
+        + common_rules
+    )
+
+
+def call_local_model(model, system_prompt, text):
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": text},
+        ],
+        "temperature": 0,
+        "stream": False,
+    }
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"{LMSTUDIO_URL}/v1/chat/completions",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    _record_usage(body)
+    return body["choices"][0]["message"]["content"].strip()
+
+
+def translate_text_local(model, lang, source_text):
+    """Uebersetzt einen String. Gibt (text, warnung_oder_None) zurueck."""
+    system_prompt = build_system_prompt(lang)
+
+    last_error = None
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            result = call_local_model(model, system_prompt, source_text)
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
+            last_error = str(e)
+            if attempt < MAX_RETRIES:
+                time.sleep(RETRY_WAIT_SECONDS * attempt)
+            continue
+
+        problem = check_placeholder_integrity(source_text, result, _pattern())
+        if problem is None:
+            return result, None
+        last_error = problem
+        if attempt < MAX_RETRIES:
+            continue
+        return result, last_error
+
+    return None, last_error
+
+
+def merge_and_translate_local(master, target, lang, model, progress=None, warnings=None):
+    if not isinstance(target, dict):
+        target = {}
+
+    merged = {}
+    for key, master_value in master.items():
+        if isinstance(master_value, dict):
+            target_value = target.get(key) if isinstance(target.get(key), dict) else {}
+            merged[key] = merge_and_translate_local(
+                master_value, target_value, lang, model, progress, warnings
+            )
+        elif isinstance(master_value, str):
+            target_value = target.get(key)
+            if isinstance(target_value, str) and target_value.strip():
+                merged[key] = target_value
+            else:
+                translated, warn = translate_text_local(model, lang, master_value)
+                merged[key] = translated if translated is not None else ""
+                if warn and warnings is not None:
+                    warnings.append(f"{lang} / {key}: {warn}")
+
+                if progress is not None:
+                    progress["done"] += 1
+                    pct = int(progress["done"] / progress["total"] * 100)
+                    print(f"\r  [{progress['done']}/{progress['total']}] {pct}%", end="", flush=True)
+        else:
+            merged[key] = master_value
+    return merged
+
+
+def _parse_json_lenient(content):
+    """Extrahiert ein JSON-Objekt aus der Modellantwort. None bei Fehlschlag."""
+    if not content:
+        return None
+    text = content.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text).strip()
+    try:
+        obj = json.loads(text)
+        return obj if isinstance(obj, dict) else None
+    except json.JSONDecodeError:
+        pass
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            obj = json.loads(text[start:end + 1])
+            return obj if isinstance(obj, dict) else None
+        except json.JSONDecodeError:
+            return None
+    return None
+
+
+def translate_batch_local(model, lang, items):
+    """Uebersetzt mehrere Strings in einem Request.
+
+    items: Liste von (full_key, source_text).
+    Rueckgabe: dict full_key -> (translated|None, warning|None). None signalisiert,
+    dass der Aufrufer diesen Key einzeln nachuebersetzen muss.
+    """
+    system_prompt = build_system_prompt(lang, batch=True)
+    index_map = {str(i): text for i, (_, text) in enumerate(items)}
+    user_payload = json.dumps(index_map, ensure_ascii=False)
+
+    parsed = None
+    last_error = None
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            raw = call_local_model(model, system_prompt, user_payload)
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
+            last_error = str(e)
+            if attempt < MAX_RETRIES:
+                time.sleep(RETRY_WAIT_SECONDS * attempt)
+            continue
+        parsed = _parse_json_lenient(raw)
+        if parsed is not None:
+            break
+        last_error = "Antwort war kein gueltiges JSON"
+        if attempt < MAX_RETRIES:
+            continue
+
+    result = {}
+    for i, (full_key, source_text) in enumerate(items):
+        if parsed is None:
+            result[full_key] = (None, last_error)
+            continue
+        value = parsed.get(str(i))
+        if not isinstance(value, str):
+            result[full_key] = (None, "Key fehlt in Batch-Antwort")
+        elif (problem := check_placeholder_integrity(source_text, value, _pattern())) is not None:
+            result[full_key] = (None, problem)
+        else:
+            result[full_key] = (value, None)
+    return result
+
+
+def translate_missing_batched(model, lang, missing, chunk_size, warnings=None):
+    """Uebersetzt alle fehlenden Keys in Chunks; einzeln nachuebersetzen wenn noetig."""
+    translations = {}
+    chunks = [missing[i:i + chunk_size] for i in range(0, len(missing), chunk_size)]
+    for ci, chunk in enumerate(chunks, 1):
+        print(f"\r  Chunk {ci}/{len(chunks)} ({len(chunk)} Keys)...", end="", flush=True)
+        batch_result = translate_batch_local(model, lang, chunk)
+        for full_key, source_text in chunk:
+            text, warn = batch_result[full_key]
+            if text is None:
+                text, warn = translate_text_local(model, lang, source_text)
+            translations[full_key] = text if text is not None else ""
+            if warn and warnings is not None:
+                warnings.append(f"{lang} / {full_key}: {warn}")
+    print()
+    return translations
+
+
+def check_server(model):
+    try:
+        with urllib.request.urlopen(f"{LMSTUDIO_URL}/v1/models", timeout=10) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        print(f"FEHLER: LM-Studio-Server unter {LMSTUDIO_URL} nicht erreichbar: {e}")
+        print("Laeuft der Server? (LM Studio -> Developer -> Start Server)")
+        return False
+
+    available = [m["id"] for m in body.get("data", [])]
+    if model not in available:
+        print(f"WARNUNG: Modell '{model}' nicht in der Liste geladener Modelle.")
+        print(f"Verfuegbar: {', '.join(available) or '(keine)'}")
+        print("LM Studio laedt das Modell ggf. automatisch beim ersten Request.\n")
+    return True
+
+
+def run_local(input_path, output_dir, settings, model, dry_run=False, lang_filter=None,
+              single=False, chunk_size=BATCH_SIZE, override=False, backup=False):
+    global SETTINGS
+    SETTINGS = settings
+
+    if not dry_run and not check_server(model):
+        return 1
+
+    reset_token_usage()
+
+    if not os.path.exists(input_path):
+        print(f"FEHLER: Master-Datei nicht gefunden: {input_path}")
+        return 1
+
+    fmt, ext = formats.detect(input_path, settings.file_format)
+    try:
+        master_data = fmt.load(input_path)
+    except ConfigError as e:
+        print(f"FEHLER: Master-Datei: {e}")
+        return 1
+
+    if not os.path.isdir(output_dir):
+        print(f"FEHLER: Output-Verzeichnis nicht gefunden: {output_dir}")
+        return 1
+
+    languages = settings.output_languages
+    if lang_filter:
+        if lang_filter not in settings.output_languages:
+            print(f"FEHLER: Sprache '{lang_filter}' nicht in der Sprachliste. Verfuegbar: {', '.join(settings.output_languages)}")
+            return 1
+        languages = [lang_filter]
+
+    print(f"Modell:  {model}")
+    print(f"Server:  {LMSTUDIO_URL}")
+    if dry_run:
+        print("Modus:   DRY RUN (keine Anfragen, keine Dateien)\n")
+    else:
+        print(f"Modus:   {'Einzel (key-fuer-key)' if single else f'Batch (Chunk-Groesse {chunk_size})'}\n")
+
+    total_master_keys = count_string_keys(master_data)
+    total_keys = 0
+    all_warnings = []
+
+    for lang in languages:
+        output_path = _output_path(output_dir, lang, settings, ext)
+        existing_data = {}
+
+        if os.path.exists(output_path):
+            try:
+                existing_data = fmt.load(output_path)
+            except ConfigError as e:
+                print(f"  Warnung: {output_path}: {e} — wird ignoriert.")
+
+        cleaned_existing_data = remove_obsolete_keys(master_data, existing_data)
+        # override: bestehende Uebersetzungen ignorieren -> alles neu uebersetzen
+        base_existing = {} if override else cleaned_existing_data
+        missing = collect_missing_keys(master_data, base_existing)
+
+        if dry_run:
+            total_keys += len(missing)
+            status = "nichts zu tun" if not missing else f"{len(missing)}/{total_master_keys} Keys"
+            print(f"  {lang:6s}  {status}")
+            continue
+
+        if not missing:
+            print(f"\n{lang}: nichts zu tun")
+            _backup_if_requested(output_path, backup)
+            fmt.dump(cleaned_existing_data, output_path)
+            continue
+
+        print(f"\n{lang}: {len(missing)} Keys zu uebersetzen...")
+        if single:
+            progress = {"done": 0, "total": len(missing)}
+            translated_data = merge_and_translate_local(
+                master_data, base_existing, lang, model, progress, all_warnings
+            )
+            print()
+        else:
+            translations = translate_missing_batched(
+                model, lang, missing, chunk_size, all_warnings
+            )
+            translated_data = apply_translations(master_data, base_existing, translations)
+
+        _backup_if_requested(output_path, backup)
+        fmt.dump(translated_data, output_path)
+        print(f"  Gespeichert: {output_path}")
+
+    if dry_run:
+        print(f"\nFehlende Keys gesamt: {total_keys} (ueber {len(languages)} Sprache(n))")
+        return 0
+
+    print("\nAlle Uebersetzungen abgeschlossen.")
+    if all_warnings:
+        print(f"\n{len(all_warnings)} Warnung(en) — Platzhalter pruefen:")
+        for w in all_warnings[:50]:
+            print(f"  - {w}")
+        if len(all_warnings) > 50:
+            print(f"  ... und {len(all_warnings) - 50} weitere")
+
+    print_token_usage()
+    return 0
