@@ -14,6 +14,7 @@ from .core import (
     load_config,
     load_glossary_file,
     run,
+    translate_target,
 )
 
 __all__ = [
@@ -28,5 +29,6 @@ __all__ = [
     "load_config",
     "load_glossary_file",
     "run",
+    "translate_target",
     "__version__",
 ]

@@ -25,7 +25,7 @@ def run_compare(output_dir, settings, lang, model=DEFAULT_MODEL):
     local_mod.SETTINGS = settings  # Kontext + Platzhalter-Regex fuers lokale Modell
 
     # compare hat keinen input_path -> Format aus settings.file_format (Default json)
-    fmt = formats.get_format_by_name(settings.file_format) if settings.file_format else formats.get_format_by_name("json")
+    fmt = formats.get_format_by_name(settings.file_format or "json")
     ext = fmt.extensions[0]
 
     src_name = settings.filename_overrides.get(settings.source_lang, settings.source_lang.lower())

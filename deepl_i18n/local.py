@@ -1,8 +1,10 @@
-"""Uebersetzung ueber ein lokales LLM (LM Studio) statt DeepL.
+"""Uebersetzung ueber ein OpenAI-kompatibles LLM statt DeepL.
 
-Spricht den OpenAI-kompatiblen Server von LM Studio an (Standard: http://localhost:1234).
-Die Key-Logik (fehlende Keys finden, obsolete entfernen, JSON-Struktur) wird aus
-core.py wiederverwendet, damit es sich wie die DeepL-Pipeline verhaelt.
+Funktioniert mit lokalen Servern (LM Studio, Ollama; Standard http://localhost:1234)
+UND hosted Providern (OpenAI, Groq, Together, Azure ...) — alles ueber die
+Chat-Completions-API. Base-URL/API-Key/Modell via Umgebungsvariablen (LLM_BASE_URL,
+LLM_API_KEY, LLM_MODEL) oder CLI-Flags (--base-url/--api-key/--model). Die Key-Logik
+(fehlende Keys finden, obsolete entfernen, JSON-Struktur) wird aus core.py wiederverwendet.
 
 Standard ist der Batch-Modus: mehrere Keys werden in einem Request gebuendelt
 (weniger Overhead, konsistentere Terminologie). Keys, die der Batch nicht/kaputt
@@ -13,20 +15,20 @@ import json
 import os
 import re
 import time
-import urllib.request
 import urllib.error
+import urllib.request
 
 from . import formats
 from .core import (
     PLACEHOLDER_PATTERN,
+    _backup_if_requested,
+    _output_path,
     apply_translations,
     build_glossary_entries,
     check_placeholder_integrity,
     collect_missing_keys,
     count_string_keys,
     remove_obsolete_keys,
-    _backup_if_requested,
-    _output_path,
 )
 from .errors import ConfigError
 
@@ -46,8 +48,7 @@ def _glossary_prompt(lang):
     lines = []
     dnt = SETTINGS.glossary.get("doNotTranslate", [])
     if dnt:
-        lines.append("- Diese Begriffe NICHT uebersetzen, exakt beibehalten: "
-                     + ", ".join(dnt) + ".")
+        lines.append("- Diese Begriffe NICHT uebersetzen, exakt beibehalten: " + ", ".join(dnt) + ".")
     entries = build_glossary_entries(SETTINGS.glossary, lang)
     # nur die 'terms'-Zuordnungen (doNotTranslate sind schon oben abgedeckt)
     forced = {k: v for k, v in entries.items() if k not in dnt}
@@ -59,13 +60,25 @@ def _glossary_prompt(lang):
     return "GLOSSAR (zwingend beachten):\n" + "\n".join(lines) + "\n\n"
 
 
-# --- LM Studio / lokales Modell -------------------------------------------
-LMSTUDIO_URL = os.environ.get("LMSTUDIO_URL", "http://localhost:1234")
-DEFAULT_MODEL = os.environ.get("LMSTUDIO_MODEL", "openai/gpt-oss-20b")
+# --- OpenAI-kompatibler LLM-Endpoint ---------------------------------------
+# Funktioniert lokal (LM Studio, Ollama) und hosted (OpenAI, Groq, Together, Azure ...)
+# — alles ueber die Chat-Completions-API. Base-URL/Key/Modell via env oder CLI.
+# LMSTUDIO_* bleiben als Aliase erhalten (Abwaertskompatibilitaet).
+BASE_URL = os.environ.get("LLM_BASE_URL") or os.environ.get("LMSTUDIO_URL") or "http://localhost:1234"
+API_KEY = os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+DEFAULT_MODEL = os.environ.get("LLM_MODEL") or os.environ.get("LMSTUDIO_MODEL") or "openai/gpt-oss-20b"
 REQUEST_TIMEOUT = 120
 MAX_RETRIES = 3
 RETRY_WAIT_SECONDS = 3
 BATCH_SIZE = 30  # Keys pro Batch-Request (via --chunk-size ueberschreibbar)
+
+
+def _headers():
+    headers = {"Content-Type": "application/json"}
+    if API_KEY:
+        headers["Authorization"] = f"Bearer {API_KEY}"
+    return headers
+
 
 # DeepL-Sprachcodes -> Klartext-Namen fuer den Prompt (Fallback: Code selbst)
 LANGUAGE_NAMES = {
@@ -129,21 +142,17 @@ def build_system_prompt(lang, batch=False):
     )
     if batch:
         return (
-            intro
-            + "Der Nutzer schickt ein JSON-Objekt (Key -> deutscher Text).\n\n"
+            intro + "Der Nutzer schickt ein JSON-Objekt (Key -> deutscher Text).\n\n"
             "WICHTIGE REGELN:\n"
             "- Antworte mit GENAU EINEM JSON-Objekt mit DENSELBEN Keys, Werte sind die "
             "Uebersetzungen. Kein Markdown, keine Code-Fences, keine Erklaerung.\n"
             "- Uebersetze jeden Wert einzeln und vollstaendig; fuege keine Keys hinzu "
-            "und lasse keine weg.\n"
-            + common_rules
+            "und lasse keine weg.\n" + common_rules
         )
     return (
-        intro
-        + "WICHTIGE REGELN:\n"
+        intro + "WICHTIGE REGELN:\n"
         "- Gib AUSSCHLIESSLICH die Uebersetzung zurueck. Keine Erklaerung, keine "
-        "Anfuehrungszeichen, kein Markdown, keine Notizen.\n"
-        + common_rules
+        "Anfuehrungszeichen, kein Markdown, keine Notizen.\n" + common_rules
     )
 
 
@@ -159,9 +168,9 @@ def call_local_model(model, system_prompt, text):
     }
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
-        f"{LMSTUDIO_URL}/v1/chat/completions",
+        f"{BASE_URL}/v1/chat/completions",
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers=_headers(),
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
@@ -203,9 +212,7 @@ def merge_and_translate_local(master, target, lang, model, progress=None, warnin
     for key, master_value in master.items():
         if isinstance(master_value, dict):
             target_value = target.get(key) if isinstance(target.get(key), dict) else {}
-            merged[key] = merge_and_translate_local(
-                master_value, target_value, lang, model, progress, warnings
-            )
+            merged[key] = merge_and_translate_local(master_value, target_value, lang, model, progress, warnings)
         elif isinstance(master_value, str):
             target_value = target.get(key)
             if isinstance(target_value, str) and target_value.strip():
@@ -241,7 +248,7 @@ def _parse_json_lenient(content):
     start, end = text.find("{"), text.rfind("}")
     if start != -1 and end > start:
         try:
-            obj = json.loads(text[start:end + 1])
+            obj = json.loads(text[start : end + 1])
             return obj if isinstance(obj, dict) else None
         except json.JSONDecodeError:
             return None
@@ -292,30 +299,43 @@ def translate_batch_local(model, lang, items):
 
 
 def translate_missing_batched(model, lang, missing, chunk_size, warnings=None):
-    """Uebersetzt alle fehlenden Keys in Chunks; einzeln nachuebersetzen wenn noetig."""
-    translations = {}
-    chunks = [missing[i:i + chunk_size] for i in range(0, len(missing), chunk_size)]
+    """Uebersetzt alle fehlenden Keys in Chunks; einzeln nachuebersetzen wenn noetig.
+    Gleiche Quelltexte werden nur einmal uebersetzt (Translation-Memory pro Lauf)."""
+    # Eindeutige Quelltexte (Reihenfolge erhalten); full_key = Text selbst
+    unique_items = [(t, t) for t in dict.fromkeys(text for _, text in missing)]
+
+    text_translation = {}
+    text_warning = {}
+    chunks = [unique_items[i : i + chunk_size] for i in range(0, len(unique_items), chunk_size)]
     for ci, chunk in enumerate(chunks, 1):
-        print(f"\r  Chunk {ci}/{len(chunks)} ({len(chunk)} Keys)...", end="", flush=True)
+        print(f"\r  Chunk {ci}/{len(chunks)} ({len(chunk)} Texte)...", end="", flush=True)
         batch_result = translate_batch_local(model, lang, chunk)
-        for full_key, source_text in chunk:
-            text, warn = batch_result[full_key]
+        for source_text, _ in chunk:
+            text, warn = batch_result[source_text]
             if text is None:
                 text, warn = translate_text_local(model, lang, source_text)
-            translations[full_key] = text if text is not None else ""
-            if warn and warnings is not None:
-                warnings.append(f"{lang} / {full_key}: {warn}")
+            text_translation[source_text] = text if text is not None else ""
+            text_warning[source_text] = warn
     print()
+
+    # Uebersetzungen auf ALLE Keys verteilen; Warnungen pro betroffenem Key
+    translations = {}
+    for full_key, source_text in missing:
+        translations[full_key] = text_translation.get(source_text, "")
+        warn = text_warning.get(source_text)
+        if warn and warnings is not None:
+            warnings.append(f"{lang} / {full_key}: {warn}")
     return translations
 
 
 def check_server(model):
     try:
-        with urllib.request.urlopen(f"{LMSTUDIO_URL}/v1/models", timeout=10) as resp:
+        req = urllib.request.Request(f"{BASE_URL}/v1/models", headers=_headers())
+        with urllib.request.urlopen(req, timeout=10) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        print(f"FEHLER: LM-Studio-Server unter {LMSTUDIO_URL} nicht erreichbar: {e}")
-        print("Laeuft der Server? (LM Studio -> Developer -> Start Server)")
+        print(f"FEHLER: LLM-Server unter {BASE_URL} nicht erreichbar: {e}")
+        print("Laeuft der Server (LM Studio/Ollama) bzw. stimmen --base-url/--api-key?")
         return False
 
     available = [m["id"] for m in body.get("data", [])]
@@ -326,8 +346,18 @@ def check_server(model):
     return True
 
 
-def run_local(input_path, output_dir, settings, model, dry_run=False, lang_filter=None,
-              single=False, chunk_size=BATCH_SIZE, override=False, backup=False):
+def run_local(
+    input_path,
+    output_dir,
+    settings,
+    model,
+    dry_run=False,
+    lang_filter=None,
+    single=False,
+    chunk_size=BATCH_SIZE,
+    override=False,
+    backup=False,
+):
     global SETTINGS
     SETTINGS = settings
 
@@ -354,12 +384,15 @@ def run_local(input_path, output_dir, settings, model, dry_run=False, lang_filte
     languages = settings.output_languages
     if lang_filter:
         if lang_filter not in settings.output_languages:
-            print(f"FEHLER: Sprache '{lang_filter}' nicht in der Sprachliste. Verfuegbar: {', '.join(settings.output_languages)}")
+            print(
+                f"FEHLER: Sprache '{lang_filter}' nicht in der Sprachliste. "
+                f"Verfuegbar: {', '.join(settings.output_languages)}"
+            )
             return 1
         languages = [lang_filter]
 
     print(f"Modell:  {model}")
-    print(f"Server:  {LMSTUDIO_URL}")
+    print(f"Server:  {BASE_URL}")
     if dry_run:
         print("Modus:   DRY RUN (keine Anfragen, keine Dateien)\n")
     else:
@@ -393,24 +426,20 @@ def run_local(input_path, output_dir, settings, model, dry_run=False, lang_filte
         if not missing:
             print(f"\n{lang}: nichts zu tun")
             _backup_if_requested(output_path, backup)
-            fmt.dump(cleaned_existing_data, output_path)
+            fmt.dump(cleaned_existing_data, output_path, lang=lang)
             continue
 
         print(f"\n{lang}: {len(missing)} Keys zu uebersetzen...")
         if single:
             progress = {"done": 0, "total": len(missing)}
-            translated_data = merge_and_translate_local(
-                master_data, base_existing, lang, model, progress, all_warnings
-            )
+            translated_data = merge_and_translate_local(master_data, base_existing, lang, model, progress, all_warnings)
             print()
         else:
-            translations = translate_missing_batched(
-                model, lang, missing, chunk_size, all_warnings
-            )
+            translations = translate_missing_batched(model, lang, missing, chunk_size, all_warnings)
             translated_data = apply_translations(master_data, base_existing, translations)
 
         _backup_if_requested(output_path, backup)
-        fmt.dump(translated_data, output_path)
+        fmt.dump(translated_data, output_path, lang=lang)
         print(f"  Gespeichert: {output_path}")
 
     if dry_run:

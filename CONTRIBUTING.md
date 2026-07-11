@@ -8,14 +8,19 @@ Thanks for your interest in improving deepl-i18n!
 python -m venv venv
 ./venv/Scripts/activate        # Windows
 # source venv/bin/activate     # macOS/Linux
-pip install -e .[dev]          # installs the package + pytest + pyyaml
+pip install -e .[dev]          # installs the package + pytest + optional backends
 ```
 
-## Running the tests
+## Linting & tests
 
 ```bash
-pytest -q
+ruff check .           # lint
+ruff format .          # auto-format
+pytest -q              # tests
 ```
+
+CI runs `ruff check`, `ruff format --check` and `pytest` (Python 3.10–3.13). Optionally
+enable the git hooks with `pip install pre-commit && pre-commit install`.
 
 The test suite is **fully offline** — it never calls the DeepL API or a local model, so
 it costs no quota and needs no API key. Please keep it that way: put network-dependent

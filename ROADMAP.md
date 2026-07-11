@@ -46,8 +46,10 @@ Tools „geklaut".
 - [x] ⚡ **`--override`** — erzwungenes Neu-Übersetzen bestehender Keys (DeepL + lokal; getestet)
 - [x] ⭐ **Backup**: `.bak` vor Überschreiben (`--backup`; getestet)
 - [ ] ⚡ **Directory-Mode** — ganzen Ordner rekursiv übersetzen (passt noch nicht ins Target-Modell)
-- [ ] ⚡ Besseres UX mit `rich`: Progress, Tabellen-Output, optional `--json`-Output
-- [ ] ⚡ Shell-Completion
+- [x] ⚡ Besseres UX mit `rich` (Extra `[rich]`, Fallback auf Plain): Farben, Tabellen,
+      Fortschrittsbalken (pro Sprache im `--parallel`-Modus) + `--json`-Output (translate/check)
+- [x] ⚡ Shell-Completion (via argcomplete, Extra `[completion]`; vervollständigt auch
+      Target-Namen aus der config.json)
 
 ### 2.1 — pip-installierbar ✅ (lokal)
 
@@ -67,14 +69,16 @@ Tools „geklaut".
 - [x] ⭐ **Provider-agnostisch**: fürs lokale Modell Glossar als Prompt-Injektion (`_glossary_prompt`)
 - [x] `glossary`-Subcommand: `list`, `delete [id|--all]`, `check`; `--glossary`-Override
       auf `translate`/`local`/`compare`
-- [ ] Persistente/benannte Glossare wiederverwenden + Import aus TSV/CSV (bisher nur JSON, ephemer)
+- [x] Glossar-Import aus CSV/TSV (spreadsheet-freundlich)
+- [~] Persistente/benannte Glossare — **VERWORFEN**: Aufwand (Unveränderlichkeit, State,
+      Staleness-Erkennung) > Nutzen; der ephemere Ansatz ist immer aktuell und einfacher
 
 ## Phase 4 — Mehr Provider
 
 - [ ] Provider-Interface: `translate_batch(texts, source, target, opts) -> list[str]`
 - [~] DeepL-Provider (Kern vorhanden, hinter Interface ziehen)
 - [~] LM-Studio / lokales LLM (vorhanden in `translate_local.py`, integrieren)
-- [ ] Weitere: OpenAI, Anthropic, Google Translate, Azure (je optional-dependency)
+- [x] OpenAI-kompatibler Provider (lokal + hosted: OpenAI/Groq/Together/Azure) via einem Client (`--base-url`/`--api-key`). Offen: DeepL-fremde Nicht-OpenAI-APIs (Google/Azure nativ)
 - [ ] ⭐ DeepL bleibt Default & bestdokumentiert (DeepL-first)
 
 ### DeepL-Native-Features voll ausschöpfen (Kern-Differenzierung)
@@ -82,8 +86,7 @@ Tools „geklaut".
 - [x] ⚡⚡ **Batch-Array-Requests** — bis zu 50 Texte/Request statt 1 Call pro Key
       (`translate_missing_batched` in `core.py`; im Batch beschädigte Keys werden einzeln
       nachübersetzt; live gegen DeepL verifiziert)
-- [~] ⚡ **Alle Formality-Level** — `less/more/prefer_less/prefer_more` bereits konfigurierbar
-      (global via `formality`); noch offen: pro-Sprache-Override
+- [x] ⚡ **Alle Formality-Level** + **pro-Sprache-Override** (`formality` als String oder `{Code: Level}`)
 - [x] ⚡ **Model-Auswahl** (`quality_optimized`/`latency_optimized`/`prefer_quality_optimized`)
       via config `model_type` + `--model-type`; live verifiziert
 - [x] ⚡ **Kosten-Transparenz** pro Lauf (billed characters aus TextResult, summiert & ausgegeben)
@@ -102,19 +105,22 @@ Tools „geklaut".
 - [x] Doku: Einbindung in Claude Desktop / Claude Code (README)
 - [ ] Optional: Tool zum Verwalten von Glossaren über MCP
 
-## Phase 6 — UI (optional, andere Zielgruppe: Übersetzer/Nicht-Entwickler)
+## Phase 6 — UI ✅ (lokal, Flask)
 
-- [ ] Schlanke FastAPI/Flask-App: Upload → Sprachen wählen → Dry-Run-Kostenvorschau →
-      übersetzen → Diff ansehen → Download
-- [ ] Nur bauen, wenn Interesse da ist (v2)
+- [x] Lokale Flask-App (`deepl-i18n serve`, Extra `[ui]`, nur 127.0.0.1):
+  - [x] **A) Config-Dashboard** — Targets aus config.json, Vorschau/Check/Übersetzen + Diff
+  - [x] **B) Upload-Wizard** — Datei hoch → Sprachen → Kostenvorschau → übersetzen → ZIP-Download
+- [x] Strukturierte Kern-Funktion `translate_target()` (Basis für UI); Web-Tests (offline)
+- [ ] Optional später: SSE-Fortschritt bei großen Dateien, als Desktop-App (PyWebView) bündeln
 
-## Phase 7 — Distribution
+## Phase 7 — Distribution ✅
 
-- [ ] pip / pipx (primär, für Entwickler)
-- [ ] ⚡ ⭐ **Standalone-Binary** (PyInstaller/Nuitka) — `.exe`/Binary ohne Python
-      („installierbare Datei", für Nicht-Entwickler)
-- [ ] Docker: **nur** zusammen mit der UI (Phase 6) als `docker-compose`; für reines CLI überflüssig
-- [ ] Verteilweg-Ranking: pip/pipx > Standalone-Binary > Docker (nur mit UI)
+- [x] pip / pipx (primär, für Entwickler) — auf PyPI (0.1.0)
+- [x] ⚡ ⭐ **Standalone-Binary** (PyInstaller, onefile, alle Backends + UI gebündelt) —
+      Release-Workflow baut Win/macOS/Linux; lokal auf Windows verifiziert (25 MB)
+- [x] Docker: `Dockerfile` + `docker-compose.yml` für die Web-UI (127.0.0.1); lokal gebaut &
+      verifiziert (UI liefert HTTP 200)
+- [x] `python -m deepl_i18n`-Einstieg
 
 ---
 
@@ -126,7 +132,7 @@ Tools „geklaut".
 läuft formatunabhängig. Round-Trip-getestet (offline).
 
 - [x] i18next-style JSON (nested)
-- [x] ⚡ YAML (nested; via optionalem `pyyaml`) — Kommentar-Erhalt noch offen (bräuchte ruamel)
+- [x] ⚡ YAML (nested; via `ruamel.yaml`, Round-Trip) — **Kommentar-Erhalt** beim Schreiben
 - [x] ⚡ Java `.properties` (Kommentare, `=`/`:`, Fortsetzungszeilen, Unicode-Escapes)
 - [x] ⚡ iOS `.strings` (`/* */` + `//` Kommentare, escaped Quotes)
 - [x] Auto-Erkennung per Dateiendung + `--file-format`-Override + `file_format` in config
@@ -134,8 +140,11 @@ läuft formatunabhängig. Round-Trip-getestet (offline).
 - [x] ⚡ Android `strings.xml` — `<string>`, `<string-array>` (name.0/1…), `<plurals>`
       (name.one/other…); respektiert `translatable="false"` (getestet)
 - [x] ⚡ CSV (`key,value`, optionale Kopfzeile)
-- [ ] ⚡ gettext `.po` (strukturell anders: msgid = Quelltext — braucht Sondermodell)
-- [ ] ARB-Template-Metadaten neu generieren; YAML-Kommentar-Erhalt (ruamel.yaml)
+- [x] ⚡ gettext `.po`/`.pot` — eigener `po`-Subcommand (via polib, Extra `[po]`): füllt leere
+      `msgstr` aus `msgid`, Plurale (Zusatzformen `fuzzy`), Zielsprache aus Header/Name;
+      live gegen DeepL verifiziert
+- [x] ARB-`@@locale`-Regeneration (Zielsprache in die Zieldatei schreiben, Flutter-valide)
+- [x] YAML-Kommentar-Erhalt (ruamel.yaml)
 
 ### Qualität & Korrektheit
 
@@ -143,8 +152,10 @@ läuft formatunabhängig. Round-Trip-getestet (offline).
       (`d{{value1}}ových`); bereits vorhanden & besser als übliche Tools, generisch machen
 - [ ] **Konsistenz-/Vollständigkeits-Check** über alle Sprachen (fehlende Keys,
       Placeholder-Mismatches) — als `check`-Command & CI-Gate
-- [ ] ⚡ **Translation-Memory / Cache** (SQLite, LRU) — identische Strings nie doppelt zahlen
-- [ ] ⚡ **Parallelisierung** (`ThreadPoolExecutor`) mit gemeinsamem Rate-Limiter
+- [x] ⚡ **Translation-Memory (pro Lauf)** — identische Quelltexte nur einmal übersetzen
+      (Dedup in `translate_missing_batched`, DeepL-Pfad; getestet). Offen: persistenter
+      Cache über Läufe hinweg (SQLite) + Dedup auch im lokalen-Modell-Pfad
+- [x] ⚡ **Parallelisierung** über Sprachen (`translate --parallel N`, gepufferte Ausgabe, Translator pro Thread; getestet)
 
 ### Tests & CI ✅ (Kern)
 
@@ -152,18 +163,18 @@ läuft formatunabhängig. Round-Trip-getestet (offline).
       `remove_obsolete_keys`, alle 4 Formate + detect, Glossar, `check`, Batch (Fake-Translator
       inkl. Chunking + Korruptions-Retry) — in `tests/`, kein DeepL-Verbrauch
 - [x] GitHub Actions: `pip install -e .[dev]` + `pytest` über Python 3.10–3.13 (`.github/workflows/ci.yml`)
-- [ ] Lint (ruff) in CI ergänzen + grüner Badge in README (nach `git init`/Repo)
+- [x] Lint (ruff check + format) in CI (eigener `lint`-Job) + Ruff-Badge in README; pre-commit-Config
 
 ### CI/CD als Produkt-Feature
 
 - [x] ⚡ **Watch-Mode** — `watch`-Subcommand, pollt Quelldatei-mtime, übersetzt bei Änderung
       (`--interval`, `--override`, `--backup`); noch offen: git-staged/`--auto-commit`
-- [ ] ⚡ **GitHub Action** die fehlende Keys übersetzt und **einen PR öffnet** (Review-Flow)
+- [x] ⚡ **GitHub Action** (`action.yml`, wiederverwendbar) + dokumentierter Auto-Translate+PR-Workflow; `watch --auto-commit`
 - [ ] Pre-commit-Hook
 
 ### Community / Repo-Hygiene
 
-- [ ] `CONTRIBUTING.md`, Issue-/PR-Templates
+- [x] `CONTRIBUTING.md`, Issue-/PR-Templates
 - [ ] `CHANGELOG.md`, SemVer, Badges
 - [ ] ⚡ „No telemetry"/„100% free" prominent in README
 

@@ -45,8 +45,7 @@ def dry_run_estimate(target: str, lang: str | None = None, config: str | None = 
     """
     try:
         settings, tgt = _resolve(target, config)
-        return estimate(tgt["input_path"], tgt["output_dir"], settings,
-                        lang.upper() if lang else None)
+        return estimate(tgt["input_path"], tgt["output_dir"], settings, lang.upper() if lang else None)
     except ConfigError as e:
         return {"error": str(e)}
 
@@ -61,8 +60,7 @@ def check_integrity(target: str, lang: str | None = None, config: str | None = N
     """
     try:
         settings, tgt = _resolve(target, config)
-        issues = check_translations(tgt["input_path"], tgt["output_dir"], settings,
-                                    lang.upper() if lang else None)
+        issues = check_translations(tgt["input_path"], tgt["output_dir"], settings, lang.upper() if lang else None)
         return {"ok": not issues, "issues": issues}
     except ConfigError as e:
         return {"error": str(e)}
@@ -91,8 +89,9 @@ def translate_missing(target: str, lang: str | None = None, config: str | None =
     # run() druckt auf stdout — bei stdio-Transport der Protokollkanal. Umleiten.
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        code = run(tgt["input_path"], tgt["output_dir"], settings,
-                   dry_run=False, lang_filter=lang.upper() if lang else None)
+        code = run(
+            tgt["input_path"], tgt["output_dir"], settings, dry_run=False, lang_filter=lang.upper() if lang else None
+        )
     return {"exit_code": code, "log": buf.getvalue()}
 
 
@@ -104,9 +103,7 @@ def build_server():
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError:
-        raise SystemExit(
-            "Das MCP-SDK fehlt. Installiere es mit: pip install deepl-i18n[mcp]"
-        )
+        raise SystemExit("Das MCP-SDK fehlt. Installiere es mit: pip install deepl-i18n[mcp]")
     server = FastMCP("deepl-i18n")
     for tool in _TOOLS:
         server.tool()(tool)

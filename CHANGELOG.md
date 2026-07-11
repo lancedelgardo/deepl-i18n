@@ -6,6 +6,50 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Per-run translation memory: identical source strings are translated only once and reused
+  across all keys, saving DeepL characters when values repeat (e.g. "OK", "Cancel"). A
+  shared corrupted string is also retried only once.
+- Ruff linting + formatting, enforced in CI (separate `lint` job); pre-commit config and
+  GitHub issue/PR templates.
+- Per-language formality: `formality` may be an object `{ "FR": "more", "DE": "less" }`.
+- Any OpenAI-compatible LLM (hosted or local): `local`/`llm` command with `--base-url`
+  and `--api-key` (env `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`) — works with OpenAI, Groq,
+  Together, Azure, Ollama, LM Studio, …
+- Glossary files may be CSV/TSV (`term,FR,ES,…`), not just JSON.
+- `translate --parallel N` translates N target languages concurrently (buffered output,
+  one DeepL client per thread).
+- Reusable GitHub Action (`uses: lancedelgardo/deepl-i18n@main`) plus a documented
+  auto-translate + open-PR workflow.
+- `watch --auto-commit` commits the updated translation files after each run.
+- The per-run translation memory now also applies to the local/LLM path.
+- Local web UI (`deepl-i18n serve`, extra `[ui]`): a config dashboard and an upload wizard
+  (preview/check/translate, per-language diff, ZIP download); binds to 127.0.0.1 only.
+  Backed by a new structured `translate_target()` core function.
+- gettext support (`deepl-i18n po`, extra `[po]`, via polib): fills empty `msgstr` from the
+  `msgid` in `.po`/`.pot` files, with plural handling (extra forms marked `fuzzy`); target
+  language inferred from the file header/name.
+- Pretty terminal output via optional `rich` (extra `[rich]`): colors, tables and progress
+  bars (a per-language bar in `--parallel` mode); falls back to plain output when `rich`
+  isn't installed or output isn't a terminal (`NO_COLOR` respected).
+- `--json` output for `translate` (and `--dry-run`) and `check`, for scripts/CI.
+- Flutter `.arb`: the target file's `@@locale` is now set to the target language
+  (e.g. `de`, `pt_PT`) so generated files are Flutter-valid.
+- Optional shell completion via argcomplete (extra `[completion]`), including completion of
+  target names from `config.json`.
+- YAML now preserves comments and formatting on write (switched the `[yaml]` extra from
+  PyYAML to ruamel.yaml, round-trip mode).
+- `python -m deepl_i18n` entry point.
+- Distribution: standalone binaries for Windows/macOS/Linux (PyInstaller, built and attached
+  to each GitHub release) and a Docker image / `docker-compose.yml` for the web UI.
+
+### Changed
+
+- `translate --dry-run` now runs entirely **without an API key** — it no longer
+  instantiates the DeepL client, so you can estimate scope/cost before signing up. (The
+  online language-support check and quota display only happen on a real translate run.)
+
 ## [0.1.0] — 2026-07-11
 
 Initial public release.

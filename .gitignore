@@ -17,6 +17,9 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+build_bin/
+dist_bin/
+*.spec
 
 # OS / editor
 .DS_Store

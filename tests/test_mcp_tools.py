@@ -9,14 +9,12 @@ from deepl_i18n.core import build_settings, estimate
 
 
 def _setup(tmp_path):
-    (tmp_path / "en.json").write_text(
-        json.dumps({"a": "Hi", "b": "Bye", "c": "See you"}), encoding="utf-8")
+    (tmp_path / "en.json").write_text(json.dumps({"a": "Hi", "b": "Bye", "c": "See you"}), encoding="utf-8")
     (tmp_path / "de.json").write_text(json.dumps({"a": "Hallo"}), encoding="utf-8")
     cfg = {
         "source_lang": "EN",
         "output_languages": ["DE"],
-        "targets": {"app": {"input_path": str(tmp_path / "en.json"),
-                            "output_dir": str(tmp_path)}},
+        "targets": {"app": {"input_path": str(tmp_path / "en.json"), "output_dir": str(tmp_path)}},
     }
     p = tmp_path / "config.json"
     p.write_text(json.dumps(cfg), encoding="utf-8")

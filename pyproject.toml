@@ -21,9 +21,13 @@ classifiers = [
 dependencies = ["deepl>=1.16,<2"]
 
 [project.optional-dependencies]
-yaml = ["pyyaml>=6"]
+yaml = ["ruamel.yaml>=0.18"]
 mcp = ["mcp>=1.2"]
-dev = ["pytest", "pyyaml>=6"]
+ui = ["flask>=3"]
+po = ["polib>=1.2"]
+rich = ["rich>=13"]
+completion = ["argcomplete>=3"]
+dev = ["pytest", "ruamel.yaml>=0.18", "ruff", "flask>=3", "polib>=1.2", "rich>=13", "argcomplete>=3"]
 
 [project.urls]
 Repository = "https://github.com/lancedelgardo/deepl-i18n"
@@ -34,7 +38,21 @@ deepl-i18n = "deepl_i18n.cli:main"
 deepl-i18n-mcp = "deepl_i18n.mcp_server:main"
 
 [tool.setuptools]
-packages = ["deepl_i18n"]
+packages = ["deepl_i18n", "deepl_i18n.web"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+# B904: wir wandeln absichtlich in eine saubere ConfigError um (CLI faengt sie ab) —
+# die Exception-Kette ist hier nicht relevant.
+ignore = ["B904"]
+
+[tool.ruff.lint.per-file-ignores]
+# Inline-HTML-Templates haben zwangslaeufig lange Zeilen.
+"deepl_i18n/web/app.py" = ["E501"]

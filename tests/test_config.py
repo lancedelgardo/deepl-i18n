@@ -46,6 +46,34 @@ def test_bad_formality():
         build_settings({"formality": "super"})
 
 
+def test_formality_per_language():
+    from deepl_i18n.core import _formality_for
+
+    s = build_settings({"formality": {"fr": "more", "de": "less"}})
+    assert _formality_for(s, "FR") == "more"
+    assert _formality_for(s, "DE") == "less"
+    assert _formality_for(s, "IT") is None  # nicht angegeben
+
+
+def test_formality_per_language_base_match():
+    from deepl_i18n.core import _formality_for
+
+    s = build_settings({"formality": {"EN": "more"}})
+    assert _formality_for(s, "EN-US") == "more"  # Basis-Code trifft regionalen Code
+
+
+def test_formality_global_still_works():
+    from deepl_i18n.core import _formality_for
+
+    s = build_settings({"formality": "less"})
+    assert _formality_for(s, "FR") == "less"
+
+
+def test_bad_formality_in_dict():
+    with pytest.raises(ConfigError):
+        build_settings({"formality": {"FR": "super"}})
+
+
 def test_bad_regex():
     with pytest.raises(ConfigError):
         build_settings({"placeholder_pattern": "([a-z"})
