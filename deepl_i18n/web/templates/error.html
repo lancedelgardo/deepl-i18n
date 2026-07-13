@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="errbox">
+  <div class="eico">!</div>
+  <h3>{{ heading or "Fehler" }}</h3>
+  <p>{{ message }}</p>
+  <div style="display: flex; gap: 10px; justify-content: center">
+    <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">← Dashboard</a>
+    <a class="btn" href="{{ url_for('settings') }}">Zu den Einstellungen</a>
+  </div>
+</div>
+
+{% endblock %}

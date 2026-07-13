@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+
+<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Zurück zum Dashboard</a>
+<h3 class="page-h">Vorschau <span class="t2">— {{ title }}</span></h3>
+<p class="page-sub">Kostenschätzung — keine API-Aufrufe, kein Kontingent verbraucht.</p>
+
+<div class="stats">
+  <div class="stat"><div class="n">{{ est.master_keys|de }}</div><div class="l">Master-Keys</div></div>
+  <div class="stat"><div class="n acc">{{ est.total_missing_keys|de }}</div><div class="l">Fehlende Keys gesamt</div></div>
+  <div class="stat"><div class="n">{{ est.total_chars|de }}</div><div class="l">Zeichen</div></div>
+</div>
+
+{% if est.fits_free_tier %}
+  <div class="notice ok" style="margin-bottom: 20px">
+    <div class="ico">✓</div>
+    <div>
+      <div class="nt">Passt ins Free-Abo</div>
+      <div class="nm">{{ est.total_chars|de }} von 500.000 Zeichen/Monat.</div>
+    </div>
+  </div>
+{% else %}
+  <div class="notice warn" style="margin-bottom: 20px">
+    <div class="ico">!</div>
+    <div>
+      <div class="nt">Überschreitet das Free-Abo</div>
+      <div class="nm">{{ est.total_chars|de }} Zeichen — das Free-Abo deckt 500.000/Monat.</div>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card flush">
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <tr><th>Sprache</th><th class="num">Fehlende Keys</th><th class="num">Zeichen</th></tr>
+      {% for lang, d in est.per_language.items() %}
+        <tr>
+          <td><strong>{{ lang }}</strong></td>
+          <td class="num">{{ d.missing_keys|de }}</td>
+          <td class="num">{{ d.chars|de }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<form class="formbtns mt14 js-busy" method="post" action="{{ url_for('translate') }}">
+  <input type="hidden" name="target" value="{{ title }}">
+  <button class="btn" type="submit" data-busy-label="Übersetzt …">Jetzt übersetzen</button>
+</form>
+
+{% endblock %}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}deepl-i18n{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230d9488'/%3E%3Ctext x='16' y='22' font-size='16' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='white'%3EA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+<script>
+  // Vor dem ersten Paint setzen, sonst blitzt das helle Theme kurz auf.
+  (function () {
+    var t = localStorage.getItem('deepl-i18n-theme');
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<div class="app"><div class="shell">
+
+  <header class="hd">
+    <div class="brand">
+      <div class="brand-mark">文A</div>
+      <div>
+        <div class="brand-name">deepl-i18n</div>
+        <div class="brand-tag">lokal · 127.0.0.1</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <a class="navlink {{ 'on' if nav_group == 'dash' }}" href="{{ url_for('dashboard') }}">Dashboard</a>
+
+      {# Die Workflow-Seiten brauchen ein Target; ohne eins fuehren sie nirgendwohin und
+         bleiben ausgegraut. "Ergebnis" entsteht nur als Antwort auf einen Uebersetzungs-
+         lauf (POST) — dafuer gibt es keine URL, die man vorher anspringen koennte. #}
+      <div class="navsec">Projekt-Workflow{% if current_target %} · {{ current_target }}{% endif %}</div>
+      {% if nav_target %}
+        <a class="navsub {{ 'on' if page == 'estimate' }}" href="{{ url_for('estimate', target=nav_target) }}">Vorschau · Kosten</a>
+        <a class="navsub {{ 'on' if page == 'check' }}" href="{{ url_for('check', target=nav_target) }}">Check</a>
+      {% else %}
+        <span class="navsub off" title="Kein Target in der config.json">Vorschau · Kosten</span>
+        <span class="navsub off" title="Kein Target in der config.json">Check</span>
+      {% endif %}
+      {% if page == 'result' %}
+        <span class="navsub on">Ergebnis</span>
+      {% else %}
+        <span class="navsub off" title="Erscheint nach einem Übersetzungslauf">Ergebnis</span>
+      {% endif %}
+
+      <a class="navlink {{ 'on' if nav_group == 'up' }}" href="{{ url_for('upload') }}">Upload</a>
+      {% if page == 'upload_estimate' %}
+        <span class="navsub on">Upload-Vorschau</span>
+      {% else %}
+        <span class="navsub off" title="Erscheint nach dem Hochladen einer Datei">Upload-Vorschau</span>
+      {% endif %}
+
+      <div class="navsec">System</div>
+      <a class="navlink {{ 'on' if nav_group == 'settings' }}" href="{{ url_for('settings') }}">Einstellungen</a>
+      <a class="navlink {{ 'on' if nav_group == 'mcp' }}" href="{{ url_for('mcp') }}">MCP</a>
+    </nav>
+
+  </header>
+
+  <div class="content">
+    <div class="topbar">
+      <div class="keybadge">
+        {% if key_ok %}
+          <span class="dot-accent"></span>API-Key aktiv
+        {% else %}
+          <span class="dot-accent" style="background: var(--warn)"></span>Kein API-Key
+        {% endif %}
+      </div>
+      <div class="tt" id="theme-toggle">
+        <button type="button" data-theme-set="light">Hell</button>
+        <button type="button" data-theme-set="dark">Dunkel</button>
+      </div>
+    </div>
+
+    <main class="main">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="ft">
+      <span class="dot-accent"></span>
+      Läuft lokal auf 127.0.0.1 — dein API-Key und deine Dateien bleiben auf diesem Rechner.
+    </footer>
+  </div>
+
+</div></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

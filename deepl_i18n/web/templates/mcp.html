@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}MCP — deepl-i18n{% endblock %}
+{% block content %}
+
+<h3 class="page-h">MCP-Server</h3>
+<p class="page-sub">
+  Der Server wird vom Client (Claude Desktop / Claude Code) gestartet, nicht von dieser UI —
+  er spricht über stdin/stdout. Diese Seite hilft beim Einbinden und beweist, dass der Server läuft.
+</p>
+
+<div class="setgrp">
+  <h4 class="sec-h">Status</h4>
+  <div class="card">
+    <div class="frow">
+      <div class="fk">Installation</div>
+      <div>
+        <div class="keyline">
+          {% if st.sdk_installed %}
+            <span class="badge badge-ok"><span class="d"></span>MCP-SDK installiert</span>
+          {% else %}
+            <span class="badge badge-err"><span class="d"></span>MCP-SDK fehlt</span>
+          {% endif %}
+          <span class="muted">deepl-i18n {{ st.version }}</span>
+        </div>
+        {% if not st.sdk_installed %}
+          <div class="fielderr">Installieren mit: <code class="code">pip install deepl-i18n[mcp]</code></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Ausführbare Datei</div>
+      <div>
+        {% if st.executable %}
+          <div class="mcp-path">{{ st.executable }}</div>
+        {% else %}
+          <div class="mcp-path">{{ st.command|join(' ') }}</div>
+          <div class="fieldwarn"><code class="code">deepl-i18n-mcp</code> liegt nicht im PATH — das Snippet unten
+            startet den Server stattdessen über den Python-Interpreter.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Arbeitsverzeichnis<small>hier sucht der Server config.json und .env</small></div>
+      <div class="mcp-path">{{ st.cwd }}</div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Selbsttest<small>startet den Server kurz und fährt initialize + tools/list über stdio</small></div>
+      <div>
+        <button class="btn btn-ghost btn-sm" type="button" id="btn-mcp-test">Selbsttest ausführen</button>
+        <div id="mcp-result"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="setgrp">
+  <h4 class="sec-h">Konfigurations-Snippet</h4>
+  <p class="muted" style="font-size: 12.5px; margin: -4px 0 12px; line-height: 1.5">
+    Ein blanker Befehlsname (<code class="code">"command": "deepl-i18n-mcp"</code>) funktioniert beim Client nicht:
+    der startet den Prozess ohne aktiviertes venv und findet die Datei nicht. Im eigenen Terminal klappt es —
+    deshalb ist der Fehler so verwirrend. Nimm den absoluten Pfad:
+  </p>
+  <div class="snippet">
+    <button class="cp" type="button" id="btn-copy-snippet" data-copy="#mcp-snippet">Kopieren</button>
+    <pre id="mcp-snippet">{{ st.snippet }}</pre>
+  </div>
+  <p class="muted" style="font-size: 12.5px; margin-top: 10px; line-height: 1.5">
+    <code class="code">cwd</code> kann entfallen, wenn der Client ohnehin im Projektordner startet
+    (z. B. Claude Code in diesem Verzeichnis).
+  </p>
+</div>
+
+<div class="setgrp">
+  <h4 class="sec-h">Verfügbare Tools</h4>
+  <div class="stack">
+    {% for t in st.tools %}
+      <div class="tool">
+        <div style="flex: 1; min-width: 220px">
+          <div class="tn">{{ t.name }}</div>
+          <div class="td">{{ t.desc }}</div>
+        </div>
+        <span class="badge {{ 'badge-warn' if t.costly else 'badge-ok' }}"><span class="d"></span>{{ t.badge }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='mcp.js') }}"></script>
+{% endblock %}

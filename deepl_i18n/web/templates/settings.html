@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen — deepl-i18n{% endblock %}
+{% block content %}
+
+<h3 class="page-h">Einstellungen</h3>
+<p class="page-sub">
+  Bearbeitet <code class="code">{{ config_file }}</code>.
+  {% if not config_exists %}Die Datei existiert noch nicht — beim Speichern wird sie angelegt.{% endif %}
+  Änderungen greifen sofort nach dem Speichern, ohne Neustart.
+</p>
+
+{% if config_error %}
+  <div class="notice err" style="margin-bottom: 22px">
+    <div class="ico">!</div>
+    <div>
+      <div class="nt">config.json ist beschädigt</div>
+      <div class="nm">{{ config_error }} — die UI überschreibt sie nicht. Bitte erst von Hand reparieren.</div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- DeepL-Zugang -->
+<div class="setgrp">
+  <h4 class="sec-h">DeepL-Zugang</h4>
+  <div class="stack">
+    <div class="card">
+      <div class="frow">
+        <div class="fk">API-Key<small>Wird in die <code class="code">.env</code> geschrieben — niemals in die config.json, die landet oft im Repo.</small></div>
+        <div>
+          <div class="keyline">
+            {% if key_found %}
+              <span class="badge badge-ok"><span class="d"></span>gefunden</span>
+              <span class="muted">Quelle: {{ key_source }}</span>
+            {% else %}
+              <span class="badge badge-warn"><span class="d"></span>nicht gefunden</span>
+              <span class="muted">weder DEEPL_API_KEY noch .env</span>
+            {% endif %}
+          </div>
+          {% if key_found %}<div class="keyline" style="margin-top: 10px">DEEPL_API_KEY = {{ key_masked }}</div>{% endif %}
+          <div style="display: flex; gap: 10px; margin-top: 12px">
+            <input class="input" id="f-api-key" type="password" autocomplete="off" style="flex: 1"
+              placeholder="{% if key_found %}Neuen Key setzen (überschreibt die .env){% else %}Key hier einfügen{% endif %}">
+            <button class="btn btn-ghost" type="button" id="btn-save-key">Key speichern</button>
+          </div>
+          <div id="key-msg" class="fielderr" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="frow">
+        <div class="fk">Kontingent<small>Live-Abfrage bei DeepL — kostenlos, zählt nicht aufs Zeichenlimit.</small></div>
+        <div>
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap">
+            <button class="btn btn-ghost btn-sm" type="button" id="btn-quota" {% if not key_found %}disabled{% endif %}>
+              ↻ Abfragen
+            </button>
+            <span class="muted" style="font-size: 11.5px" id="quota-updated">
+              {% if not key_found %}Braucht einen API-Key.{% else %}noch nicht abgefragt{% endif %}
+            </span>
+          </div>
+          <div id="quota-detail" hidden>
+            <div class="quota-bar"><div class="quota-fill" id="quota-fill" style="width: 0%"></div></div>
+            <div class="quota-lbl">
+              <span id="quota-used"></span>
+              <span id="quota-rest"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Uebersetzung -->
+<div class="setgrp">
+  <h4 class="sec-h">Übersetzung</h4>
+  <div class="card">
+    <div class="frow">
+      <div class="fk">Quellsprache<small>source_lang</small></div>
+      <div>
+        <input class="input" id="f-source-lang" list="lang-list" style="max-width: 200px" value="{{ cfg.source_lang }}">
+        <datalist id="lang-list">{% for l in languages %}<option value="{{ l }}">{% endfor %}</datalist>
+        <div class="muted" style="font-size: 11.5px; margin-top: 6px">{{ languages_source }}</div>
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Zielsprachen<small>output_languages</small></div>
+      <div>
+        <div class="lchips" id="lang-chips"></div>
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Formality<small>global oder pro Sprache</small></div>
+      <div>
+        <div class="seg-mini" id="formality-mode">
+          <button type="button" data-mode="global">Global</button>
+          <button type="button" data-mode="perLang">Pro Sprache</button>
+        </div>
+        <div id="formality-global" style="margin-top: 12px">
+          <select class="select" id="f-formality" style="max-width: 220px">
+            {% for f in formalities %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="perlang" id="formality-perlang" hidden></div>
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Modell-Typ<small>model_type</small></div>
+      <div>
+        <select class="select" id="f-model-type" style="max-width: 260px">
+          <option value="">default (DeepL entscheidet)</option>
+          {% for m in model_types %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Dateiformat<small>file_format</small></div>
+      <div>
+        <select class="select" id="f-file-format" style="max-width: 220px">
+          <option value="">auto (an der Endung)</option>
+          {% for f in formats %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Kontext<small>context — gibt DeepL Ton &amp; Terminologie vor</small></div>
+      <div>
+        <textarea class="textarea" id="f-context" rows="3"
+          placeholder="z. B. UI-Strings einer Sport-App. Ton: locker, du-Form.">{{ cfg.context }}</textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Erweitert -->
+<div class="setgrp">
+  <h4 class="sec-h">Erweitert</h4>
+  <div class="card">
+    <div class="frow">
+      <div class="fk">Platzhalter-Muster<small>placeholder_pattern (Python-Regex). Treffer werden von der Übersetzung ausgenommen.</small></div>
+      <div>
+        <input class="input" id="f-placeholder" value="{{ cfg.placeholder_pattern }}">
+        <div class="fielderr" id="ph-error" hidden></div>
+        <div class="field" style="margin: 12px 0 0">
+          <label class="lbl" for="f-ph-test">Testtext</label>
+          <input class="input" id="f-ph-test" value="Hallo {{ '{{ name }}' }}, du hast {{ '{{ count }}' }} neue Nachrichten.">
+        </div>
+        <div class="ph-out">
+          <span class="muted" style="font-size: 12px">Erkannte Platzhalter</span>
+          <div class="ph-tags" id="ph-tags"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Glossar<small>glossary — Pfad zur .json/.csv/.tsv</small></div>
+      <div>
+        <input class="input" id="f-glossary" value="{{ cfg.glossary or '' }}" placeholder="z. B. glossary.csv (leer = kein Glossar)">
+        {% if glossary_error %}
+          <div class="fielderr">{{ glossary_error }}</div>
+        {% elif glossary_path %}
+          <div class="gloss" style="margin-top: 14px">
+            <div>
+              <div class="gn">{{ glossary_entries }}</div>
+              <div class="muted" style="font-size: 12px">Einträge gesamt</div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="frow">
+      <div class="fk">Dateinamen-Overrides<small>filename_overrides — Sprachcode → Dateiname ohne Endung</small></div>
+      <div>
+        <div class="perlang" id="override-rows"></div>
+        <button class="btn btn-ghost btn-sm mt10" type="button" id="btn-add-override">+ Override</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Targets -->
+<div class="setgrp">
+  <h4 class="sec-h">Targets</h4>
+  <div class="card">
+    <div id="target-rows"></div>
+    <button class="btn btn-ghost btn-sm mt14" type="button" id="btn-add-target">+ Target hinzufügen</button>
+  </div>
+</div>
+
+<div class="setfoot">
+  <span class="savemsg" id="save-msg"></span>
+  <button class="btn btn-ghost" type="button" id="btn-reset">Verwerfen</button>
+  <button class="btn" type="button" id="btn-save">Speichern</button>
+</div>
+
+<script id="settings-state" type="application/json">{{ state_json|safe }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='settings.js') }}"></script>
+{% endblock %}

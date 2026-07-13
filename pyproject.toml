@@ -40,6 +40,9 @@ deepl-i18n-mcp = "deepl_i18n.mcp_server:main"
 [tool.setuptools]
 packages = ["deepl_i18n", "deepl_i18n.web"]
 
+[tool.setuptools.package-data]
+"deepl_i18n.web" = ["templates/*.html", "static/*.css", "static/*.js"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
@@ -53,6 +56,3 @@ select = ["E", "F", "I", "W", "B", "UP"]
 # die Exception-Kette ist hier nicht relevant.
 ignore = ["B904"]
 
-[tool.ruff.lint.per-file-ignores]
-# Inline-HTML-Templates haben zwangslaeufig lange Zeilen.
-"deepl_i18n/web/app.py" = ["E501"]

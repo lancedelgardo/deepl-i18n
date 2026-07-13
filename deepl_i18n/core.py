@@ -475,7 +475,7 @@ def glossary_supported(translator, source_lang, target_lang):
     return (_base_lang(source_lang), _base_lang(target_lang)) in _GLOSSARY_LANGS
 
 
-def _create_glossary_for_lang(translator, lang, settings):
+def create_glossary_for_lang(translator, lang, settings):
     """Erstellt ein ephemeres DeepL-Glossar fuer diese Zielsprache.
     Gibt (glossary_obj_oder_None, hinweis_oder_None) zurueck; der Aufrufer loescht es."""
     if not settings.glossary:
@@ -904,7 +904,7 @@ def _translate_language(
     else:
         emit(f"\n{lang}: {missing_count} Keys zu uebersetzen...")
 
-    glossary_obj, note = _create_glossary_for_lang(translator, lang, settings)
+    glossary_obj, note = create_glossary_for_lang(translator, lang, settings)
     if note:
         emit(note)
 
@@ -1134,7 +1134,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
             )
             continue
 
-        glossary_obj, _ = _create_glossary_for_lang(translator, lang, settings)
+        glossary_obj, _ = create_glossary_for_lang(translator, lang, settings)
         stats = {"billed": 0}
         warnings = []
         try:

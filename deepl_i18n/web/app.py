@@ -1,191 +1,46 @@
-"""Lokale Web-UI: Config-Dashboard (A) + Upload-Wizard (B).
+"""Lokale Web-UI: Dashboard, Upload-Wizard, Einstellungen, MCP-Seite.
 
 Startet nur auf 127.0.0.1 (nicht im Netz erreichbar). API-Key und Dateien bleiben lokal.
 Aufruf ueber das CLI: deepl-i18n serve
 """
 
 import io
+import json
 import os
 import secrets
 import shutil
 import tempfile
 import zipfile
+from urllib.parse import urlparse
 
-from flask import Flask, render_template, request, send_file
-from jinja2 import DictLoader
+from flask import Flask, jsonify, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
 from .. import core
-from ..core import ConfigError
+from ..core import VALID_FORMALITY, VALID_MODEL_TYPES, ConfigError
 from ..formats import available_formats
+from . import config_store, mcp_status
 
 # Upload-Sessions: token -> Verzeichnis mit hochgeladener Quelldatei + Ausgaben
 _SESSIONS = {}
 
-BASE = """
-<!doctype html>
-<html lang="de">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>deepl-i18n</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 1.5rem; line-height: 1.5; }
-  header { display: flex; gap: 1rem; align-items: baseline; border-bottom: 1px solid #8884; padding-bottom: .5rem; margin-bottom: 1.5rem; }
-  header h1 { font-size: 1.2rem; margin: 0; }
-  nav a { margin-right: 1rem; }
-  .card { border: 1px solid #8884; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
-  .muted { color: #8888; }
-  .ok { color: #1a7f37; } .warn { color: #b26a00; } .err { color: #b30000; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { border-bottom: 1px solid #8883; padding: .35rem .5rem; text-align: left; vertical-align: top; }
-  code { background: #8882; padding: 0 .25rem; border-radius: 3px; }
-  button, input[type=submit] { padding: .4rem .8rem; cursor: pointer; }
-  label { display: inline-block; margin: .2rem .6rem .2rem 0; }
-  input[type=text], textarea, select { padding: .3rem; }
-  form.inline { display: inline; }
-</style>
-</head>
-<body>
-<header>
-  <h1>🌍 deepl-i18n</h1>
-  <nav><a href="{{ url_for('dashboard') }}">Dashboard</a><a href="{{ url_for('upload') }}">Upload</a></nav>
-</header>
-{% block content %}{% endblock %}
-<p class="muted" style="margin-top:2rem">Laeuft lokal auf 127.0.0.1 — dein API-Key und deine Dateien bleiben auf diesem Rechner.</p>
-</body></html>
-"""
-
-DASHBOARD = """
-{% extends "base" %}{% block content %}
-<h2>Config-Dashboard</h2>
-{% if key_ok %}<p class="ok">✓ DeepL API-Key gefunden.</p>
-{% else %}<p class="warn">⚠ Kein API-Key (DEEPL_API_KEY / .env). Vorschau &amp; Check gehen ohne Key; Uebersetzen braucht einen.</p>{% endif %}
-{% if config_error %}
-  <div class="card err">Keine Config geladen: {{ config_error }}<br><span class="muted">Lege eine config.json an oder nutze den <a href="{{ url_for('upload') }}">Upload-Wizard</a>.</span></div>
-{% else %}
-  {% for name, tgt in targets.items() %}
-  <div class="card">
-    <strong>{{ name }}</strong><br>
-    <span class="muted">{{ tgt.input_path }} → {{ tgt.output_dir }}</span>
-    <p>
-      <a href="{{ url_for('estimate', target=name) }}"><button type="button">Vorschau (Kosten)</button></a>
-      <a href="{{ url_for('check', target=name) }}"><button type="button">Check</button></a>
-    </p>
-    <form method="post" action="{{ url_for('translate') }}">
-      <input type="hidden" name="target" value="{{ name }}">
-      <label>Sprache:
-        <select name="lang"><option value="">alle</option>{% for l in langs %}<option>{{ l }}</option>{% endfor %}</select>
-      </label>
-      <label><input type="checkbox" name="override"> override</label>
-      <label><input type="checkbox" name="backup"> backup</label>
-      <input type="submit" value="Uebersetzen">
-    </form>
-  </div>
-  {% endfor %}
-{% endif %}
-{% endblock %}
-"""
-
-ESTIMATE = """
-{% extends "base" %}{% block content %}
-<h2>Vorschau — {{ title }}</h2>
-<p>Master-Keys: {{ est.master_keys }} · Fehlende Keys gesamt: <strong>{{ est.total_missing_keys }}</strong>
-   · Zeichen: <strong>{{ "{:,}".format(est.total_chars) }}</strong>
-   · {% if est.fits_free_tier %}<span class="ok">passt ins Free-Abo</span>{% else %}<span class="warn">ueberschreitet Free-Abo</span>{% endif %}</p>
-<table><tr><th>Sprache</th><th>Fehlende Keys</th><th>Zeichen</th></tr>
-{% for lang, d in est.per_language.items() %}<tr><td>{{ lang }}</td><td>{{ d.missing_keys }}</td><td>{{ "{:,}".format(d.chars) }}</td></tr>{% endfor %}
-</table>
-<p class="muted">Keine API-Aufrufe, kein Kontingent verbraucht.</p>
-{% endblock %}
-"""
-
-CHECK = """
-{% extends "base" %}{% block content %}
-<h2>Check — {{ title }}</h2>
-{% if not issues %}<p class="ok">✓ Keine Probleme gefunden.</p>
-{% else %}<p class="err">{{ issues|length }} Problem(e):</p><ul>{% for i in issues %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
-{% endblock %}
-"""
-
-TRANSLATE_RESULT = """
-{% extends "base" %}{% block content %}
-<h2>Uebersetzt — {{ title }}</h2>
-<p>Diesen Lauf abgerechnet: <strong>{{ "{:,}".format(result.total_billed) }}</strong> Zeichen.</p>
-{% for r in result.languages %}
-  <div class="card">
-    <strong>{{ r.lang }}</strong> —
-    {% if r.status == 'translated' %}<span class="ok">{{ r.count }} Keys uebersetzt</span>
-    {% elif r.status == 'nothing' %}<span class="muted">nichts zu tun</span>
-    {% else %}<span class="warn">von DeepL nicht unterstuetzt</span>{% endif %}
-    {% if r.warnings %}<p class="warn">{{ r.warnings|length }} Platzhalter-Warnung(en)</p>{% endif %}
-    {% if r.translated %}
-      <table><tr><th>Key</th><th>Quelle</th><th>Uebersetzung</th></tr>
-      {% for key, src, tgt in r.translated[:50] %}<tr><td><code>{{ key }}</code></td><td>{{ src }}</td><td>{{ tgt }}</td></tr>{% endfor %}
-      </table>
-      {% if r.translated|length > 50 %}<p class="muted">… und {{ r.translated|length - 50 }} weitere.</p>{% endif %}
-    {% endif %}
-  </div>
-{% endfor %}
-{% if download_token %}<p><a href="{{ url_for('download', token=download_token) }}"><button type="button">⬇ Als ZIP herunterladen</button></a></p>{% endif %}
-{% endblock %}
-"""
-
-UPLOAD = """
-{% extends "base" %}{% block content %}
-<h2>Upload-Wizard</h2>
-<p class="muted">Quelldatei hochladen, Sprachen waehlen, Vorschau, uebersetzen, ZIP laden — ohne config.json.</p>
-<form method="post" action="{{ url_for('upload_estimate') }}" enctype="multipart/form-data">
-  <p><label>Quelldatei: <input type="file" name="file" required></label>
-     <span class="muted">json, yaml, arb, strings, properties, xml, csv</span></p>
-  <p><label>Quellsprache: <input type="text" name="source_lang" value="EN" size="6"></label>
-     <label>Zielsprachen (komma-getrennt): <input type="text" name="target_langs" value="DE, FR, ES" size="30" required></label></p>
-  <p><label>Formality:
-     <select name="formality"><option value="default">default</option><option>less</option><option>more</option><option>prefer_less</option><option>prefer_more</option></select></label>
-     <label>Format erzwingen:
-     <select name="file_format"><option value="">auto</option>{% for f in formats %}<option>{{ f }}</option>{% endfor %}</select></label></p>
-  <p><label>Kontext (optional):<br><textarea name="context" rows="2" cols="60"></textarea></label></p>
-  <p><input type="submit" value="Vorschau"></p>
-</form>
-{% endblock %}
-"""
-
-UPLOAD_ESTIMATE = """
-{% extends "base" %}{% block content %}
-<h2>Vorschau — {{ filename }}</h2>
-<p>Fehlende Keys: <strong>{{ est.total_missing_keys }}</strong> · Zeichen: <strong>{{ "{:,}".format(est.total_chars) }}</strong>
-   · {% if est.fits_free_tier %}<span class="ok">passt ins Free-Abo</span>{% else %}<span class="warn">ueberschreitet Free-Abo</span>{% endif %}</p>
-<table><tr><th>Sprache</th><th>Fehlende Keys</th><th>Zeichen</th></tr>
-{% for lang, d in est.per_language.items() %}<tr><td>{{ lang }}</td><td>{{ d.missing_keys }}</td><td>{{ "{:,}".format(d.chars) }}</td></tr>{% endfor %}</table>
-<form method="post" action="{{ url_for('upload_translate') }}">
-  <input type="hidden" name="token" value="{{ token }}">
-  <p><label>DeepL API-Key (falls nicht via env/.env): <input type="text" name="api_key" size="40"></label></p>
-  <p><input type="submit" value="Jetzt uebersetzen"></p>
-</form>
-{% endblock %}
-"""
-
-ERROR = """
-{% extends "base" %}{% block content %}
-<div class="card err"><strong>Fehler:</strong> {{ message }}</div>
-<p><a href="{{ url_for('dashboard') }}">Zurueck</a></p>
-{% endblock %}
-"""
-
-TEMPLATES = {
-    "base": BASE,
-    "dashboard": DASHBOARD,
-    "estimate": ESTIMATE,
-    "check": CHECK,
-    "translate_result": TRANSLATE_RESULT,
-    "upload": UPLOAD,
-    "upload_estimate": UPLOAD_ESTIMATE,
-    "error": ERROR,
+# Steuert, welcher Nav-Eintrag in der Sidebar aktiv ist.
+NAV_GROUP = {
+    "dashboard": "dash",
+    "estimate": "dash",
+    "check": "dash",
+    "result": "dash",
+    "upload": "up",
+    "upload_estimate": "up",
+    "settings": "settings",
+    "mcp": "mcp",
 }
+
+FORMALITIES = ["default", *sorted(VALID_FORMALITY)]
 
 
 def _settings_for(config_path):
-    """(config, settings, error_message) — laedt die lokale config.json fuer das Dashboard."""
+    """(config, settings, error_message) — laedt die lokale config.json fuers Dashboard."""
     try:
         config = core.load_config(config_path)
         settings = core.build_settings(config)
@@ -194,11 +49,19 @@ def _settings_for(config_path):
         return None, None, str(e)
 
 
+def _de(n):
+    """Deutsche Tausenderpunkte — die UI ist durchgehend deutsch."""
+    try:
+        return f"{int(n):,}".replace(",", ".")
+    except (TypeError, ValueError):
+        return n
+
+
 def create_app(config_path=None):
     app = Flask(__name__)
-    app.jinja_loader = DictLoader(TEMPLATES)
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # 8 MB Upload-Limit
     app.config["DEEPL_I18N_CONFIG"] = config_path
+    app.jinja_env.filters["de"] = _de
 
     def _cfg():
         return app.config["DEEPL_I18N_CONFIG"]
@@ -210,17 +73,63 @@ def create_app(config_path=None):
         except ConfigError:
             return False
 
+    def _nav_target(current):
+        """Target, auf das die Workflow-Links in der Sidebar zeigen: das gerade offene,
+        sonst das erste aus der config.json. None -> die Links sind ausgegraut, weil sie
+        ohne Target nirgendwo hinfuehren."""
+        if current:
+            return current
+        config, _ = config_store.load_raw(config_store.config_path(_cfg()))
+        names = core.target_names(config)
+        return names[0] if names else None
+
+    def _page(page, template, **kwargs):
+        current_target = kwargs.pop("current_target", None)
+        return render_template(
+            template,
+            page=page,
+            nav_group=NAV_GROUP.get(page, ""),
+            key_ok=_key_ok(),
+            current_target=current_target,
+            nav_target=_nav_target(current_target),
+            **kwargs,
+        )
+
+    def _error(message, heading=None):
+        return _page("error", "error.html", message=message, heading=heading)
+
+    @app.before_request
+    def _block_cross_origin():
+        """Die UI schreibt config.json und .env und gibt Kontingent aus. Ein beliebiger
+        Tab im selben Browser darf sie deshalb nicht per Formular-POST fernsteuern:
+        POSTs mit fremdem Origin werden abgewiesen (der Origin-Header laesst sich von
+        einer Seite nicht faelschen)."""
+        if request.method not in ("POST", "PUT", "DELETE"):
+            return None
+        origin = request.headers.get("Origin")
+        if origin and urlparse(origin).netloc != request.host:
+            return jsonify({"ok": False, "error": "Cross-Origin-Anfrage abgelehnt."}), 403
+        return None
+
+    # --- Dashboard ---------------------------------------------------------
     @app.get("/")
     def dashboard():
-        config, _, error = _settings_for(_cfg())
-        targets = config.get("targets", {}) if config else {}
+        config, settings, error = _settings_for(_cfg())
+        targets = []
         langs = []
-        if config:
-            try:
-                langs = core.build_settings(config).output_languages
-            except ConfigError:
-                langs = []
-        return render_template("dashboard", targets=targets, langs=langs, key_ok=_key_ok(), config_error=error)
+        if config and settings:
+            langs = settings.output_languages
+            for name, tgt in config.get("targets", {}).items():
+                targets.append(
+                    {
+                        "name": name,
+                        "input_path": tgt.get("input_path", ""),
+                        "output_dir": tgt.get("output_dir", ""),
+                        # NICHT "keys" nennen: in Jinja gewinnt bei t.keys die dict-Methode.
+                        "key_count": _master_key_count(tgt.get("input_path", ""), settings),
+                    }
+                )
+        return _page("dashboard", "dashboard.html", targets=targets, langs=langs, config_error=error)
 
     @app.get("/estimate")
     def estimate():
@@ -230,8 +139,8 @@ def create_app(config_path=None):
             tgt = core.get_target(config, name)
             est = core.estimate(tgt["input_path"], tgt["output_dir"], settings)
         except ConfigError as e:
-            return render_template("error", message=str(e))
-        return render_template("estimate", est=est, title=name)
+            return _error(str(e))
+        return _page("estimate", "estimate.html", est=est, title=name, current_target=name)
 
     @app.get("/check")
     def check():
@@ -241,15 +150,13 @@ def create_app(config_path=None):
             tgt = core.get_target(config, name)
             issues = core.check_translations(tgt["input_path"], tgt["output_dir"], settings)
         except ConfigError as e:
-            return render_template("error", message=str(e))
-        return render_template("check", issues=issues, title=name)
+            return _error(str(e))
+        return _page("check", "check.html", issues=issues, title=name, current_target=name)
 
     @app.post("/translate")
     def translate():
         name = request.form.get("target", "")
         lang = request.form.get("lang") or None
-        override = bool(request.form.get("override"))
-        backup = bool(request.form.get("backup"))
         try:
             config, settings, _ = _settings_for(_cfg())
             tgt = core.get_target(config, name)
@@ -258,30 +165,31 @@ def create_app(config_path=None):
                 tgt["output_dir"],
                 settings,
                 lang_filter=lang.upper() if lang else None,
-                override=override,
-                backup=backup,
+                override=bool(request.form.get("override")),
+                backup=bool(request.form.get("backup")),
             )
         except ConfigError as e:
-            return render_template("error", message=str(e))
-        return render_template("translate_result", result=result, title=name, download_token=None)
+            return _error(str(e))
+        return _page(
+            "result", "translate_result.html", result=result, title=name, current_target=name, download_token=None
+        )
 
     # --- Upload-Wizard -----------------------------------------------------
     @app.get("/upload")
     def upload():
-        return render_template("upload", formats=available_formats())
+        return _page("upload", "upload.html", formats=available_formats())
 
     @app.post("/upload/estimate")
     def upload_estimate():
         f = request.files.get("file")
         if not f or not f.filename:
-            return render_template("error", message="Keine Datei hochgeladen.")
+            return _error("Keine Datei hochgeladen.")
         # secure_filename entschaerft Pfad-Traversal (../, absolute Pfade, Separatoren).
         filename = secure_filename(f.filename) or "upload"
         token = secrets.token_hex(8)
         workdir = tempfile.mkdtemp(prefix="deepl-i18n-")
         src_path = os.path.join(workdir, filename)
         f.save(src_path)
-        # Einstellungen fuer den Uebersetzungsschritt merken
         _SESSIONS[token] = {"dir": workdir, "src": src_path, "form": dict(request.form)}
 
         try:
@@ -290,15 +198,15 @@ def create_app(config_path=None):
         except ConfigError as e:
             shutil.rmtree(workdir, ignore_errors=True)
             _SESSIONS.pop(token, None)
-            return render_template("error", message=str(e))
-        return render_template("upload_estimate", est=est, token=token, filename=filename)
+            return _error(str(e))
+        return _page("upload_estimate", "upload_estimate.html", est=est, token=token, filename=filename)
 
     @app.post("/upload/translate")
     def upload_translate():
         token = request.form.get("token", "")
         sess = _SESSIONS.get(token)
         if not isinstance(sess, dict):
-            return render_template("error", message="Sitzung abgelaufen — bitte Datei erneut hochladen.")
+            return _error("Sitzung abgelaufen — bitte die Datei erneut hochladen.")
         # Key nur an DIESEN Aufruf reichen — nicht global in os.environ setzen,
         # sonst wuerde er in andere Requests/Sessions lecken.
         api_key = request.form.get("api_key", "").strip()
@@ -306,16 +214,20 @@ def create_app(config_path=None):
             settings = _upload_settings(sess["form"])
             result = core.translate_target(sess["src"], sess["dir"], settings, api_key=api_key or None)
         except ConfigError as e:
-            return render_template("error", message=str(e))
-        return render_template(
-            "translate_result", result=result, title=os.path.basename(sess["src"]), download_token=token
+            return _error(str(e))
+        return _page(
+            "result",
+            "translate_result.html",
+            result=result,
+            title=os.path.basename(sess["src"]),
+            download_token=token,
         )
 
     @app.get("/download/<token>")
     def download(token):
         sess = _SESSIONS.get(token)
         if not isinstance(sess, dict):
-            return render_template("error", message="Sitzung abgelaufen.")
+            return _error("Sitzung abgelaufen.")
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for fname in os.listdir(sess["dir"]):
@@ -325,7 +237,112 @@ def create_app(config_path=None):
         buf.seek(0)
         return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="translations.zip")
 
+    # --- Einstellungen -----------------------------------------------------
+    @app.get("/settings")
+    def settings():
+        path = config_store.config_path(_cfg())
+        config, config_error = config_store.load_raw(path)
+        languages, languages_source = config_store.known_languages(config)
+        key_found, key_source, key_masked = config_store.key_status()
+        glossary_path, glossary_entries, glossary_error = config_store.glossary_info(config)
+
+        view = {
+            "source_lang": config.get("source_lang", core.DEFAULT_SOURCE_LANG),
+            "output_languages": config.get("output_languages", list(core.DEFAULT_OUTPUT_LANGUAGES)),
+            "formality": config.get("formality"),
+            "model_type": config.get("model_type") or "",
+            "file_format": config.get("file_format") or "",
+            "context": config.get("context", ""),
+            "placeholder_pattern": config.get("placeholder_pattern", core.DEFAULT_PLACEHOLDER_PATTERN),
+            "glossary": config.get("glossary"),
+            "filename_overrides": config.get("filename_overrides", {}),
+            "targets": config.get("targets", {}),
+        }
+        state = {"config": view, "languages": languages, "formalities": FORMALITIES}
+
+        return _page(
+            "settings",
+            "settings.html",
+            cfg=view,
+            state_json=json.dumps(state, ensure_ascii=False),
+            config_file=path,
+            config_exists=os.path.exists(path),
+            config_error=config_error,
+            languages=languages,
+            languages_source=languages_source,
+            formalities=FORMALITIES,
+            model_types=sorted(VALID_MODEL_TYPES),
+            formats=available_formats(),
+            key_found=key_found,
+            key_source=key_source,
+            key_masked=key_masked,
+            glossary_path=glossary_path,
+            glossary_entries=glossary_entries,
+            glossary_error=glossary_error,
+        )
+
+    @app.post("/api/settings")
+    def api_settings():
+        payload = request.get_json(silent=True) or {}
+        try:
+            warnings = config_store.save_config(config_store.config_path(_cfg()), payload.get("config"))
+        except ConfigError as e:
+            return jsonify({"ok": False, "error": str(e)})
+        except OSError as e:
+            return jsonify({"ok": False, "error": f"Schreiben fehlgeschlagen: {e}"})
+        return jsonify({"ok": True, "warnings": warnings})
+
+    @app.post("/api/apikey")
+    def api_apikey():
+        payload = request.get_json(silent=True) or {}
+        try:
+            config_store.write_api_key(payload.get("key", ""))
+        except ConfigError as e:
+            return jsonify({"ok": False, "error": str(e)})
+        except OSError as e:
+            return jsonify({"ok": False, "error": f"Schreiben der .env fehlgeschlagen: {e}"})
+        return jsonify({"ok": True})
+
+    @app.post("/api/usage")
+    def api_usage():
+        try:
+            info = core.get_usage_info()
+        except ConfigError as e:
+            return jsonify({"ok": False, "error": str(e)})
+        except Exception as e:
+            return jsonify({"ok": False, "error": f"DeepL-Abfrage fehlgeschlagen: {e}"})
+        if not info.get("valid"):
+            return jsonify({"ok": False, "error": "DeepL liefert keinen Zeichenverbrauch für diesen Key."})
+        return jsonify({"ok": True, **info})
+
+    @app.post("/api/placeholder-test")
+    def api_placeholder_test():
+        payload = request.get_json(silent=True) or {}
+        return jsonify(config_store.test_placeholder(payload.get("pattern", ""), payload.get("text", "")))
+
+    # --- MCP ---------------------------------------------------------------
+    @app.get("/mcp")
+    def mcp():
+        return _page("mcp", "mcp.html", st=mcp_status.status())
+
+    @app.post("/api/mcp/selftest")
+    def api_mcp_selftest():
+        return jsonify(mcp_status.selftest())
+
     return app
+
+
+def _master_key_count(input_path, settings):
+    """String-Keys der Master-Datei — None, wenn sie fehlt oder nicht lesbar ist."""
+    if not input_path or not os.path.exists(input_path):
+        return None
+    try:
+        from .. import formats
+
+        fmt, _ = formats.detect(input_path, settings.file_format)
+        return core.count_string_keys(fmt.load(input_path))
+    except (ConfigError, OSError):
+        return None
 
 
 def _upload_settings(form):
@@ -346,7 +363,8 @@ def serve(host="127.0.0.1", port=8765, config_path=None, open_browser=True):
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(
             f"WARNUNG: Die Web-UI bindet auf {host} und ist damit ueber das Netzwerk erreichbar.\n"
-            "         Sie hat KEINE Authentifizierung und erlaubt Datei-Zugriff sowie DeepL-Nutzung.\n"
+            "         Sie hat KEINE Authentifizierung, kann Dateien lesen UND schreiben\n"
+            "         (config.json, .env, Uebersetzungen) und DeepL-Kontingent verbrauchen.\n"
             "         Nur in vertrauenswuerdigen Netzen bzw. hinter einem Reverse-Proxy einsetzen."
         )
     url = f"http://{host}:{port}/"

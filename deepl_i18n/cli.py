@@ -78,7 +78,25 @@ def _add_format_arg(sub):
     )
 
 
+def _global_parser():
+    """Globale Flags, die vor UND nach dem Subcommand stehen duerfen.
+
+    default=SUPPRESS ist entscheidend: ohne das wuerde der Subparser beim Parsen
+    seinen eigenen Default (None) in die Namespace schreiben und damit ein
+    `--config` ueberschreiben, das schon vor dem Subcommand gesetzt wurde.
+    """
+    parent = argparse.ArgumentParser(add_help=False)
+    parent.add_argument(
+        "--config",
+        metavar="PATH",
+        default=argparse.SUPPRESS,
+        help="Pfad zur config.json (Default: ./config.json)",
+    )
+    return parent
+
+
 def build_parser():
+    globals_parent = _global_parser()
     parser = argparse.ArgumentParser(
         prog="deepl-i18n",
         description="DeepL-first Uebersetzung von JSON-Lokalisierungsdateien.",
@@ -88,7 +106,10 @@ def build_parser():
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_tr = sub.add_parser("translate", help="Fehlende Keys via DeepL uebersetzen")
+    def add_cmd(name, **kwargs):
+        return sub.add_parser(name, parents=[globals_parent], **kwargs)
+
+    p_tr = add_cmd("translate", help="Fehlende Keys via DeepL uebersetzen")
     _add_target_arg(p_tr)
     p_tr.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
     p_tr.add_argument("--dry-run", action="store_true", help="Nur anzeigen, nichts schreiben/anfragen")
@@ -111,20 +132,20 @@ def build_parser():
     p_tr.add_argument("--json", action="store_true", help="Ergebnis als JSON ausgeben (fuer Skripte/CI)")
     _add_format_arg(p_tr)
 
-    p_ck = sub.add_parser("check", help="Vollstaendigkeit + Platzhalter pruefen (Exit!=0 bei Problemen)")
+    p_ck = add_cmd("check", help="Vollstaendigkeit + Platzhalter pruefen (Exit!=0 bei Problemen)")
     _add_target_arg(p_ck)
     p_ck.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
     p_ck.add_argument("--json", action="store_true", help="Ergebnis als JSON ausgeben")
     _add_format_arg(p_ck)
 
-    sub.add_parser("usage", help="DeepL-Kontingent anzeigen")
+    add_cmd("usage", help="DeepL-Kontingent anzeigen")
 
-    p_srv = sub.add_parser("serve", help="Lokale Web-UI starten (Dashboard + Upload-Wizard)")
+    p_srv = add_cmd("serve", help="Lokale Web-UI starten (Dashboard + Upload-Wizard)")
     p_srv.add_argument("--port", type=int, default=8765, help="Port (Default 8765)")
     p_srv.add_argument("--host", default="127.0.0.1", help="Host (Default 127.0.0.1 — nur lokal)")
     p_srv.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch oeffnen")
 
-    p_po = sub.add_parser("po", help="gettext .po/.pot uebersetzen (fuellt leere msgstr via DeepL)")
+    p_po = add_cmd("po", help="gettext .po/.pot uebersetzen (fuellt leere msgstr via DeepL)")
     p_po.add_argument("path", help=".po-Datei oder Verzeichnis mit .po-Dateien")
     p_po.add_argument("--source-lang", default=None, help="Sprache der msgid (Default: config source_lang oder EN)")
     p_po.add_argument("--target-lang", default=None, help="Zielsprache (Default: aus .po-Header 'Language'/Dateiname)")
@@ -132,7 +153,7 @@ def build_parser():
     p_po.add_argument("--override", action="store_true", help="Auch vorhandene msgstr neu uebersetzen")
     p_po.add_argument("--backup", action="store_true", help="Vor dem Ueberschreiben .bak anlegen")
 
-    p_lo = sub.add_parser(
+    p_lo = add_cmd(
         "local",
         aliases=["llm"],
         help="Fehlende Keys via OpenAI-kompatiblem LLM (lokal oder hosted) uebersetzen",
@@ -157,7 +178,7 @@ def build_parser():
     p_lo.add_argument("--backup", action="store_true", help="Vor dem Ueberschreiben .bak anlegen")
     _add_format_arg(p_lo)
 
-    p_wa = sub.add_parser("watch", help="Quelldatei beobachten und bei Aenderung via DeepL uebersetzen")
+    p_wa = add_cmd("watch", help="Quelldatei beobachten und bei Aenderung via DeepL uebersetzen")
     _add_target_arg(p_wa)
     p_wa.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
     p_wa.add_argument(
@@ -171,7 +192,7 @@ def build_parser():
     )
     _add_format_arg(p_wa)
 
-    p_cmp = sub.add_parser("compare", help="LLM vs. DeepL vergleichen (nur Anzeige)")
+    p_cmp = add_cmd("compare", help="LLM vs. DeepL vergleichen (nur Anzeige)")
     _add_target_arg(p_cmp)
     p_cmp.add_argument("--lang", metavar="CODE", required=True, help="Zielsprache")
     p_cmp.add_argument("--model", metavar="NAME", default=None, help="Modellname")
@@ -180,13 +201,15 @@ def build_parser():
     p_cmp.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
     _add_format_arg(p_cmp)
 
-    p_gl = sub.add_parser("glossary", help="DeepL-Glossare verwalten / Glossar-Datei pruefen")
+    p_gl = add_cmd("glossary", help="DeepL-Glossare verwalten / Glossar-Datei pruefen")
     gsub = p_gl.add_subparsers(dest="glossary_command", required=True)
     gsub.add_parser("list", help="Auf DeepL gespeicherte Glossare auflisten")
     p_gdel = gsub.add_parser("delete", help="Glossar(e) auf DeepL loeschen")
     p_gdel.add_argument("id", nargs="?", default=None, help="Glossar-ID")
     p_gdel.add_argument("--all", action="store_true", help="ALLE Glossare loeschen")
-    p_gck = gsub.add_parser("check", help="Glossar-Datei validieren + Eintraege je Sprache zeigen")
+    p_gck = gsub.add_parser(
+        "check", parents=[globals_parent], help="Glossar-Datei validieren + Eintraege je Sprache zeigen"
+    )
     _add_target_arg(p_gck)
     p_gck.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
 

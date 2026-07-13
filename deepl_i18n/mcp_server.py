@@ -36,7 +36,7 @@ def _resolve(target, config):
 
 
 def dry_run_estimate(target: str, lang: str | None = None, config: str | None = None) -> dict:
-    """Schaetzt (ohne API-Aufrufe, ohne Dateien zu schreiben), wie viele Keys und
+    """Schätzt (ohne API-Aufrufe, ohne Dateien zu schreiben), wie viele Keys und
     Zeichen je Sprache fehlen und ob es ins DeepL-Free-Kontingent passt.
 
     target: Schluessel aus 'targets' in der config.json.
@@ -51,8 +51,8 @@ def dry_run_estimate(target: str, lang: str | None = None, config: str | None = 
 
 
 def check_integrity(target: str, lang: str | None = None, config: str | None = None) -> dict:
-    """Prueft die bestehenden Uebersetzungen auf Vollstaendigkeit und Platzhalter-
-    Integritaet, ohne zu uebersetzen. Gibt {ok, issues} zurueck.
+    """Prüft die bestehenden Übersetzungen auf Vollständigkeit und Platzhalter-
+    Integrität, ohne zu übersetzen. Gibt {ok, issues} zurück.
 
     target: Schluessel aus 'targets' in der config.json.
     lang: optionaler Zielsprachcode.
@@ -67,7 +67,7 @@ def check_integrity(target: str, lang: str | None = None, config: str | None = N
 
 
 def deepl_usage(config: str | None = None) -> dict:
-    """Fragt das DeepL-Kontingent ab (verbraucht/limit/verbleibend/Prozent)."""
+    """Fragt das DeepL-Kontingent ab (verbraucht/Limit/verbleibend/Prozent)."""
     try:
         return get_usage_info()
     except ConfigError as e:
@@ -75,8 +75,8 @@ def deepl_usage(config: str | None = None) -> dict:
 
 
 def translate_missing(target: str, lang: str | None = None, config: str | None = None) -> dict:
-    """Uebersetzt die fehlenden Keys eines Targets via DeepL und SCHREIBT die Dateien.
-    Verbraucht DeepL-Kontingent. Gibt {exit_code, log} zurueck.
+    """Übersetzt die fehlenden Keys eines Targets via DeepL und SCHREIBT die Dateien.
+    Verbraucht DeepL-Kontingent. Gibt {exit_code, log} zurück.
 
     target: Schluessel aus 'targets' in der config.json.
     lang: optionaler Zielsprachcode (nur diese Sprache).

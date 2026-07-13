@@ -138,8 +138,9 @@ deepl-i18n translate app --parallel 4
 deepl-i18n translate app --dry-run --json
 deepl-i18n check app --json
 
-# use a config elsewhere
+# use a config elsewhere (--config works before or after the subcommand)
 deepl-i18n translate app --config ./locales/config.json
+deepl-i18n --config ./locales/config.json translate app
 ```
 
 ### Watch
@@ -183,12 +184,24 @@ extension is ambiguous or missing.
 | Java properties | `.properties` | flat | `#`/`!` comments, `=`/`:` separators, line continuations |
 | iOS strings | `.strings` | flat | `/* */` and `//` comments |
 | Flutter ARB | `.arb` | flat | `@key` metadata preserved; `@@locale` set to the target language |
-| Android XML | `.xml` | flat | `<string>` elements; respects `translatable="false"` |
+| Android XML | `.xml` | flat | `<string>` elements; `translatable="false"` entries are **not** written to target files |
 | CSV | `.csv` | flat | `key,value` columns; optional header row |
 
 ```bash
 deepl-i18n translate app --file-format yaml
 ```
+
+Two behaviours worth knowing before you point this at a commented file:
+
+- **Comments survive in YAML only.** ARB keeps its `@key` metadata, and comments in the
+  *source* file are of course never touched. But `.properties` and `.strings` target files
+  are rewritten from the parsed data, so comments that were in an **existing target file**
+  are lost on the next run. Keep the prose in your source file, or use YAML.
+- **`translatable="false"` disappears from Android target files.** Those strings are read
+  (so the key isn't reported missing) but not written to `values-de/strings.xml` etc. That
+  matches the Android convention — non-translatable strings live only in the default
+  `values/strings.xml` — but it does mean the entry is gone from the target file, not just
+  left untranslated.
 
 gettext `.po`/`.pot` has its own command (see [gettext](#gettext-po)). ARB template
 regeneration is still on the roadmap.
@@ -276,11 +289,16 @@ deepl-i18n llm app --base-url https://api.openai.com --api-key sk-... --model gp
 `--base-url`/`--api-key`/`--model` can also be set via `LLM_BASE_URL`, `LLM_API_KEY`,
 `LLM_MODEL` (env). No key is sent when none is configured (local servers need none).
 
-Compare a local model against existing (DeepL) translations without writing anything:
+Compare a local model against DeepL, side by side, without writing anything:
 
 ```bash
 deepl-i18n compare app --lang CS
 ```
+
+For each key it prints the source, **DeepL's live translation**, the local model's, and — if
+a target file already exists — what's currently in that file. DeepL is really called here, so
+`compare` uses quota (it tells you how many characters before it starts, and what was billed
+at the end). Nothing is written to disk.
 
 `LMSTUDIO_MODEL` and `LMSTUDIO_URL` can be set via environment variables.
 
@@ -310,12 +328,28 @@ your `config.json` and API key):
 {
   "mcpServers": {
     "deepl-i18n": {
-      "command": "deepl-i18n-mcp",
+      "command": "/path/to/your/project/.venv/bin/deepl-i18n-mcp",
       "cwd": "/path/to/your/i18n/project"
     }
   }
 }
 ```
+
+> **Use the absolute path.** A bare `"command": "deepl-i18n-mcp"` usually fails with
+> `Failed to reconnect`: the client starts the process **without your activated venv**, so
+> the executable isn't on its `PATH`. It works in your own terminal (where `activate` has
+> run), which makes the error confusing. On Windows the path ends in
+> `\.venv\Scripts\deepl-i18n-mcp.exe`. If you'd rather not hard-code it:
+>
+> ```json
+> { "command": "/path/to/.venv/bin/python", "args": ["-m", "deepl_i18n.mcp_server"] }
+> ```
+>
+> `cwd` can be dropped if the client already starts in your project folder.
+>
+> Not sure what your path is? Run `deepl-i18n serve` and open the **MCP** page — it shows the
+> absolute path, a ready-to-copy snippet, and a self-test that actually starts the server and
+> runs `initialize` + `tools/list` over stdio.
 
 ## Web UI (local)
 
@@ -327,15 +361,29 @@ pip install deepl-i18n[ui]
 deepl-i18n serve            # opens http://127.0.0.1:8765 in your browser
 ```
 
-Two modes:
+Four pages:
 
-- **Config dashboard** — reads your `config.json`, lists targets, and gives each a *Preview
-  (cost)*, *Check*, and *Translate* button with an inline diff of what changed.
+- **Dashboard** — reads your `config.json`, lists targets, and gives each a *Preview (cost)*,
+  *Check*, and *Translate* button with an inline diff of what changed.
 - **Upload wizard** — no config needed: upload a source file, pick target languages, see the
   cost preview, translate, and download the results as a ZIP.
+- **Settings** — edit `config.json` in the browser: languages, formality (global or per
+  language), model type, context, glossary, filename overrides and targets. The placeholder
+  regex has a live tester, so you can see what it matches before saving. Everything is
+  validated before it's written, the file is replaced atomically with a `.bak` alongside it,
+  and fields the UI doesn't manage are left untouched. Your API key is **never** written to
+  `config.json` (that file usually lives in your repo) — it goes into `.env`.
+- **MCP** — shows whether the MCP server is installed, where its executable is, a
+  ready-to-copy client snippet with the absolute path, and a self-test that starts the server
+  and runs a real `initialize` + `tools/list` handshake over stdio. Useful when your client
+  says "failed to reconnect" and you want to know whose fault it is.
 
 Preview and check work **without an API key**; translating uses the key from
-`DEEPL_API_KEY`/`.env` (or a field in the upload wizard).
+`DEEPL_API_KEY`/`.env` (or a field in the upload wizard). Light and dark theme follow your
+system setting and can be toggled in the sidebar.
+
+The UI binds to `127.0.0.1` and has no authentication — it can read and write files and spend
+quota, so don't expose it with `--host 0.0.0.0` on an untrusted network.
 
 ## GitHub Action
 
@@ -399,6 +447,18 @@ Your project (`config.json` + locale files) is mounted at `/work`; open
 docker build -t deepl-i18n .
 docker run --rm -p 127.0.0.1:8765:8765 -e DEEPL_API_KEY=$DEEPL_API_KEY -v "$PWD:/work" -w /work deepl-i18n
 ```
+
+> **Your paths must be relative and inside the mounted folder.** Only `./` is mounted, and
+> the container is Linux. A `config.json` with `"input_path": "C:\\Users\\me\\app\\en.json"`
+> — or with any path pointing at a sibling directory outside the project — resolves to
+> nothing inside the container, and every button fails with *"master file not found"*. Use
+> paths like `./locales/en.json` (as in `config.example.json`). If your locale files really
+> do live next to the project, mount the parent instead and adjust `working_dir` in
+> `docker-compose.yml`.
+>
+> The first `docker compose up` pulls the base image and can take minutes while the "bake"
+> progress bar appears frozen at `Building 0.9s`. `docker compose build --progress=plain`
+> shows what's actually happening.
 
 ## Shell completion
 

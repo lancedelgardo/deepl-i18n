@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+
+<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Zurück zum Dashboard</a>
+<h3 class="page-h">Übersetzt <span class="t2">— {{ title }}</span></h3>
+<p class="page-sub">Diesen Lauf abgerechnet: <strong style="color: var(--text)">{{ result.total_billed|de }}</strong> Zeichen.</p>
+
+<div class="stack">
+  {% for r in result.languages %}
+    <div class="card">
+      <div class="rl-h">
+        <span class="rl-lang">{{ r.lang }}</span>
+        {% if r.status == 'translated' %}
+          <span class="badge badge-ok"><span class="d"></span>{{ r.count }} Keys übersetzt</span>
+        {% elif r.status == 'nothing' %}
+          <span class="badge badge-muted"><span class="d"></span>nichts zu tun</span>
+        {% else %}
+          <span class="badge badge-warn"><span class="d"></span>von DeepL nicht unterstützt</span>
+        {% endif %}
+      </div>
+
+      {% if r.warnings %}
+        <p class="rl-warn">⚠ {{ r.warnings|length }} Platzhalter-Warnung(en):</p>
+        <ul class="rl-warn" style="margin-top: 4px">
+          {% for w in r.warnings[:10] %}<li>{{ w }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      {% if r.translated %}
+        <div class="tbl-wrap">
+          <table class="tbl mt10">
+            <tr><th>Key</th><th>Quelle</th><th>Übersetzung</th></tr>
+            {% for key, src, tgt in r.translated[:50] %}
+              <tr><td><span class="code">{{ key }}</span></td><td class="muted">{{ src }}</td><td>{{ tgt }}</td></tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% if r.translated|length > 50 %}
+          <p class="muted mt10" style="font-size: 12.5px">… und {{ r.translated|length - 50 }} weitere Keys.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+
+{% if download_token %}
+  <div class="formbtns mt14">
+    <a class="btn" href="{{ url_for('download', token=download_token) }}">⬇ Als ZIP herunterladen</a>
+  </div>
+{% endif %}
+
+{% endblock %}

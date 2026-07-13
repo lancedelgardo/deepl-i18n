@@ -8,6 +8,22 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- Web UI redesign: sidebar navigation, light/dark theme, proper typography and spacing,
+  loading states on the buttons that cost quota (no more double-submitting a translation
+  run), and a favicon. Templates and assets moved out of the inline strings in `app.py`
+  into real `templates/` and `static/` files.
+- Web UI **Settings** page: edits `config.json` from the browser — languages, formality
+  (global or per language), model type, file format, context, glossary, filename overrides
+  and targets, with a live tester for the placeholder regex (evaluated with Python's `re`,
+  not the browser's). Validated with the same `build_settings()` the CLI uses, written
+  atomically with a `.bak`, unmanaged fields preserved, and a config that is missing or
+  broken is handled rather than clobbered. The API key goes to `.env`, never to
+  `config.json`, and is only ever displayed masked.
+- Web UI **MCP** page: install status, absolute path to the executable, a ready-to-copy
+  client snippet, and a self-test that starts the server and performs a real
+  `initialize` + `tools/list` handshake over stdio.
+- Web UI: `POST` requests from a foreign `Origin` are rejected — the UI can now write files,
+  so another tab in the same browser must not be able to drive it.
 - Per-run translation memory: identical source strings are translated only once and reused
   across all keys, saving DeepL characters when values repeat (e.g. "OK", "Cancel"). A
   shared corrupted string is also retried only once.
@@ -49,6 +65,27 @@ All notable changes to this project are documented here. The format is based on
 - `translate --dry-run` now runs entirely **without an API key** — it no longer
   instantiates the DeepL client, so you can estimate scope/cost before signing up. (The
   online language-support check and quota display only happen on a real translate run.)
+- **`compare` now really calls DeepL.** Its "DeepL" column used to be nothing but the
+  contents of the existing target file. Run `local` first (which writes that file) and
+  `compare` was silently comparing the local model against its own output — labelled as
+  DeepL. It now translates the source live for the comparison (and says up front how many
+  characters that costs, and what was billed afterwards), while still showing the target
+  file's current contents as a separate line. Nothing is written.
+
+### Fixed
+
+- `--config` is now accepted **after** the subcommand too (`deepl-i18n translate app
+  --config x.json`), not just before it. The intuitive form used to die with an argparse
+  "unrecognized arguments" error and exit code 2.
+- Documented two behaviours that surprised people: comments survive round-trips in YAML
+  only (`.properties`/`.strings` target files are rewritten from the parsed data), and
+  Android `translatable="false"` entries are not written to target files at all.
+- The MCP setup snippet in the README used a bare `deepl-i18n-mcp` command, which fails in
+  MCP clients because they start the process without the activated venv on `PATH`. It now
+  shows the absolute path, and the new MCP page in the web UI prints yours.
+- The Docker docs now say what the compose setup actually requires: paths in `config.json`
+  must be relative and inside the mounted folder. Absolute or sibling-directory paths (the
+  normal case for a real project) are unreachable in the container.
 
 ## [0.1.0] — 2026-07-11
 

@@ -20,7 +20,7 @@ import deepl
 from .core import (
     ConfigError,
     _backup_if_requested,
-    _create_glossary_for_lang,
+    create_glossary_for_lang,
     load_api_key,
     load_supported_languages,
     print_usage,
@@ -80,7 +80,7 @@ def translate_po_file(translator, po, path, source_lang, target_lang, settings, 
             source_texts.append(e.msgid_plural)
     missing = [(t, t) for t in dict.fromkeys(source_texts)]
 
-    glossary_obj, _ = _create_glossary_for_lang(translator, target_lang, settings)
+    glossary_obj, _ = create_glossary_for_lang(translator, target_lang, settings)
     stats = {"billed": 0}
     warnings = []
     try:

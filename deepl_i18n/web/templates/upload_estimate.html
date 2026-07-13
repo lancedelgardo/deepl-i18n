@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+
+<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('upload') }}">← Zurück zum Upload</a>
+<h3 class="page-h">Vorschau <span class="t2">— {{ filename }}</span></h3>
+<p class="page-sub">Hochgeladene Datei, keine config.json nötig. Noch keine API-Aufrufe.</p>
+
+<div class="stats">
+  <div class="stat"><div class="n acc">{{ est.total_missing_keys|de }}</div><div class="l">Fehlende Keys</div></div>
+  <div class="stat"><div class="n">{{ est.total_chars|de }}</div><div class="l">Zeichen</div></div>
+  <div class="stat" style="display: flex; align-items: center">
+    {% if est.fits_free_tier %}
+      <span class="badge badge-ok"><span class="d"></span>passt ins Free-Abo</span>
+    {% else %}
+      <span class="badge badge-warn"><span class="d"></span>überschreitet Free-Abo</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card flush" style="margin-bottom: 18px">
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <tr><th>Sprache</th><th class="num">Fehlende Keys</th><th class="num">Zeichen</th></tr>
+      {% for lang, d in est.per_language.items() %}
+        <tr>
+          <td><strong>{{ lang }}</strong></td>
+          <td class="num">{{ d.missing_keys|de }}</td>
+          <td class="num">{{ d.chars|de }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<form class="card js-busy" method="post" action="{{ url_for('upload_translate') }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div class="field">
+    <label class="lbl" for="u-key">DeepL API-Key
+      <span class="hint">{% if key_ok %}bereits über env/.env gesetzt — Feld leer lassen{% else %}nicht in env/.env gefunden — hier eingeben{% endif %}</span>
+    </label>
+    <div style="display: flex; gap: 10px">
+      <input class="input" id="u-key" type="password" name="api_key" autocomplete="off" style="flex: 1"
+        placeholder="{% if key_ok %}aus .env{% else %}xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx{% endif %}">
+      <button class="btn" type="submit" data-busy-label="Übersetzt …">Jetzt übersetzen</button>
+    </div>
+  </div>
+</form>
+
+{% endblock %}
