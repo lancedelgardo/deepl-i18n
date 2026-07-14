@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import sys
 
 import pytest
 
@@ -328,6 +329,35 @@ def test_docs_do_not_load_remote_images(project):
     # waeren ein Request an shields.io, ausgeloest von genau dieser Seite.
     html = create_app().test_client().get("/docs").data.decode()
     assert "<img" not in html
+
+
+def test_mcp_launch_command_in_the_standalone_binary(monkeypatch):
+    # Im PyInstaller-Binary gibt es nur EINE .exe — kein separates deepl-i18n-mcp-Skript.
+    # Der alte Fallback (`sys.executable -m deepl_i18n.mcp_server`) rief das Binary mit
+    # einem Unterbefehl auf, den es nicht kennt: "invalid choice: 'deepl_i18n.mcp_server'".
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", r"C:\tools\deepl-i18n.exe", raising=False)
+
+    exe = os.path.abspath(r"C:\tools\deepl-i18n.exe")
+    assert mcp_status.launch_command() == [exe, "mcp"]
+    assert "-m" not in mcp_status.launch_command()
+
+    # Das Snippet, das der Nutzer in seinen Client kopiert, muss dasselbe Kommando zeigen
+    entry = json.loads(mcp_status.client_snippet())["mcpServers"]["deepl-i18n"]
+    assert entry["command"] == exe
+    assert entry["args"] == ["mcp"]
+
+    # ... und die Seite darf nicht "keine ausfuehrbare Datei gefunden" behaupten
+    assert mcp_status.status()["executable"] == exe
+
+
+def test_mcp_subcommand_is_registered():
+    # Ohne den Eintrag in _COMMANDS wuerde `deepl-i18n mcp` mit einem KeyError sterben.
+    from deepl_i18n import cli
+
+    assert "mcp" in cli._COMMANDS
+    args = cli.build_parser().parse_args(["mcp"])
+    assert args.command == "mcp"
 
 
 def test_source_language_list_is_not_the_target_language_list(project, monkeypatch):

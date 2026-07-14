@@ -63,8 +63,17 @@ def executable():
     return None
 
 
+def frozen():
+    """Laeuft als PyInstaller-Binary? Dort gibt es nur EINE ausfuehrbare Datei — das
+    separate `deepl-i18n-mcp`-Skript existiert nicht, und `sys.executable -m ...` waere
+    ein Aufruf des Binaries mit einem Unterbefehl, den es nicht kennt."""
+    return getattr(sys, "frozen", False)
+
+
 def launch_command():
     """Kommando, mit dem der Server gestartet wird — als Liste (argv)."""
+    if frozen():
+        return [os.path.abspath(sys.executable), "mcp"]
     exe = executable()
     if exe:
         return [exe]
@@ -101,7 +110,8 @@ def tools():
 
 
 def status():
-    exe = executable()
+    # Im Binary ist die ausfuehrbare Datei das Binary selbst (Unterbefehl `mcp`).
+    exe = os.path.abspath(sys.executable) if frozen() else executable()
     return {
         "sdk_installed": sdk_installed(),
         "executable": exe,

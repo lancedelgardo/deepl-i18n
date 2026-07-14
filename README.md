@@ -346,6 +346,26 @@ your `config.json` and API key):
 > ```
 >
 > `cwd` can be dropped if the client already starts in your project folder.
+
+Every executable also runs the server as a subcommand, which is the simplest option if the
+scripts directory isn't on the client's `PATH` — and the only one for the standalone binary,
+which has no separate `deepl-i18n-mcp`:
+
+```json
+{
+  "mcpServers": {
+    "deepl-i18n": {
+      "command": "C:\\path\\to\\deepl-i18n.exe",
+      "args": ["mcp"],
+      "cwd": "C:\\path\\to\\your\\i18n\\project"
+    }
+  }
+}
+```
+
+The **MCP page** of the web UI (`deepl-i18n serve`) prints this snippet with your own
+absolute path filled in, and its self-test starts the server and runs a real
+`initialize` + `tools/list` handshake over stdio.
 >
 > Not sure what your path is? Run `deepl-i18n serve` and open the **MCP** page — it shows the
 > absolute path, a ready-to-copy snippet, and a self-test that actually starts the server and

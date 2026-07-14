@@ -21,14 +21,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # mcp gehoert dazu: das Binary ist die EINZIGE ausfuehrbare Datei, die ein
+      # Nutzer ohne Python bekommt — und `deepl-i18n mcp` ist dort der MCP-Server.
       - name: Install
-        run: pip install ".[yaml,po,ui,rich]" pyinstaller
+        run: pip install ".[yaml,po,ui,rich,mcp]" pyinstaller
+      # Die .spec buendelt Templates/Statics und README/CHANGELOG. Ohne sie startet zwar
+      # die CLI, aber jede Seite der Web-UI wirft TemplateNotFound.
       - name: Build binary
-        run: >
-          pyinstaller --onefile --name deepl-i18n
-          --collect-all rich --collect-all flask --collect-all jinja2 --collect-all ruamel.yaml
-          --hidden-import polib --collect-submodules deepl_i18n
-          --noconfirm deepl_i18n/__main__.py
+        run: pyinstaller deepl-i18n.spec --noconfirm
       - name: Rename per OS
         shell: bash
         run: |

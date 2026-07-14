@@ -147,6 +147,8 @@ def build_parser():
     p_srv.add_argument("--host", default="127.0.0.1", help="Host (default 127.0.0.1 — local only)")
     p_srv.add_argument("--no-browser", action="store_true", help="Do not open the browser automatically")
 
+    add_cmd("mcp", help="Run the MCP server over stdio (for Claude Desktop / Claude Code)")
+
     p_po = add_cmd("po", help="Translate gettext .po/.pot (fills empty msgstr via DeepL)")
     p_po.add_argument("path", help=".po file or directory containing .po files")
     p_po.add_argument("--source-lang", default=None, help="Language of the msgid (default: config source_lang or EN)")
@@ -402,6 +404,23 @@ def _cmd_serve(args):
     return 0
 
 
+def _cmd_mcp(args):
+    """Startet den MCP-Server ueber stdio — dasselbe wie das `deepl-i18n-mcp`-Skript.
+
+    Es gibt ihn zusaetzlich als Unterbefehl, weil das separate Skript zwei Probleme hat:
+    Im Standalone-Binary existiert es gar nicht (dort gibt es nur diese eine .exe), und
+    bei pip-Installationen liegt es oft in einem Scripts-Verzeichnis, das nicht im PATH
+    des MCP-Clients steht — der Client startet den Prozess ohne aktiviertes venv und
+    scheitert mit "Failed to reconnect". Mit dem Unterbefehl reicht ein absoluter Pfad
+    auf die eine ausfuehrbare Datei, die man ohnehin schon hat.
+    """
+    try:
+        from .mcp_server import main as mcp_main
+    except ImportError:
+        raise SystemExit("The MCP server requires the MCP SDK. Install it with: pip install deepl-i18n[mcp]")
+    return mcp_main() or 0
+
+
 def _cmd_glossary(args):
     import deepl
 
@@ -453,6 +472,7 @@ _COMMANDS = {
     "check": _cmd_check,
     "usage": _cmd_usage,
     "serve": _cmd_serve,
+    "mcp": _cmd_mcp,
     "po": _cmd_po,
     "local": _cmd_local,
     "llm": _cmd_local,  # Alias fuer 'local'

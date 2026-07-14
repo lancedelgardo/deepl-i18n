@@ -19,7 +19,10 @@ build/
 dist/
 build_bin/
 dist_bin/
+# PyInstaller generiert Spec-Dateien als Wegwerf-Artefakte — bis auf unsere, die den
+# Release-Build definiert und von .github/workflows/release.yml aufgerufen wird.
 *.spec
+!deepl-i18n.spec
 
 # OS / editor
 .DS_Store

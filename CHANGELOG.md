@@ -108,6 +108,20 @@ First stable release. Full reference: see the **Documentation** page in the web 
 
 ### Fixed
 
+- **The standalone binary shipped a broken web UI.** Every page died with
+  `TemplateNotFound`: PyInstaller does not read `package-data` from `pyproject.toml`, and
+  `--collect-submodules` only picks up `.py` files, so no template, stylesheet or script
+  made it into the binary — and `README.md`/`CHANGELOG.md`, which the Documentation and
+  Changelog pages read at runtime, were missing too. The build is now defined by a checked-in
+  `deepl-i18n.spec` (also removes the `--add-data` separator trap: `;` on Windows, `:`
+  elsewhere, in a three-platform matrix).
+- **The MCP server could not be started from the standalone binary.** It has no separate
+  `deepl-i18n-mcp` executable, so the web UI fell back to `sys.executable -m
+  deepl_i18n.mcp_server` — which called the binary with a subcommand it does not have
+  (`invalid choice: 'deepl_i18n.mcp_server'`). There is now a `deepl-i18n mcp` subcommand
+  that runs the stdio server, and the MCP page prints it. It also helps pip installs where
+  the scripts directory is not on the MCP client's PATH — the cause of the original
+  `Failed to reconnect`.
 - **A failed translation no longer overwrites a good one, and no longer reports success.**
   When a key could not be translated (expired key, quota exhausted, network error, DeepL
   outage, invalid `source_lang`), the empty string was written to the target file as if it
