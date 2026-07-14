@@ -24,7 +24,7 @@ def test_check_json(tmp_path, capsys):
     rc = cli.main(["--config", cfg, "check", "app", "--json"])
     data = json.loads(capsys.readouterr().out)
     assert data["ok"] is False
-    assert any("fehlende" in i for i in data["issues"])
+    assert any("missing/empty" in i for i in data["issues"])
     assert rc == 1
 
 

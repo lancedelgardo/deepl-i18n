@@ -1,9 +1,25 @@
 {% extends "base.html" %}
 {% block content %}
 
-<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Zurück zum Dashboard</a>
-<h3 class="page-h">Übersetzt <span class="t2">— {{ title }}</span></h3>
-<p class="page-sub">Diesen Lauf abgerechnet: <strong style="color: var(--text)">{{ result.total_billed|de }}</strong> Zeichen.</p>
+<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Back to the dashboard</a>
+<h3 class="page-h">Translated <span class="t2">— {{ title }}</span></h3>
+<p class="page-sub">Billed for this run: <strong style="color: var(--text)">{{ result.total_billed|num }}</strong> characters.</p>
+
+{% if result.total_failures %}
+  {# Ein stiller Fehlschlag waere schlimmer als ein lauter: ohne diesen Block stuende
+     hier nur "0 keys translated" und der Nutzer haette keine Ahnung, dass DeepL nichts
+     geliefert hat. #}
+  <div class="notice err">
+    <div class="ico">!</div>
+    <div>
+      <div class="nt">{{ result.total_failures }} key(s) could not be translated</div>
+      <div class="nm">
+        DeepL did not return a translation for them. They were <strong>left unchanged</strong> —
+        nothing in your files was overwritten. Check the API key, your quota and the source language.
+      </div>
+    </div>
+  </div>
+{% endif %}
 
 <div class="stack">
   {% for r in result.languages %}
@@ -11,16 +27,29 @@
       <div class="rl-h">
         <span class="rl-lang">{{ r.lang }}</span>
         {% if r.status == 'translated' %}
-          <span class="badge badge-ok"><span class="d"></span>{{ r.count }} Keys übersetzt</span>
+          <span class="badge badge-ok"><span class="d"></span>{{ r.count }} keys translated</span>
         {% elif r.status == 'nothing' %}
-          <span class="badge badge-muted"><span class="d"></span>nichts zu tun</span>
+          <span class="badge badge-muted"><span class="d"></span>nothing to do</span>
         {% else %}
-          <span class="badge badge-warn"><span class="d"></span>von DeepL nicht unterstützt</span>
+          <span class="badge badge-warn"><span class="d"></span>not supported by DeepL</span>
+        {% endif %}
+        {% if r.failures %}
+          <span class="badge badge-err"><span class="d"></span>{{ r.failures|length }} failed</span>
         {% endif %}
       </div>
 
+      {% if r.failures %}
+        <p class="rl-warn">✗ {{ r.failures|length }} key(s) failed and were left unchanged:</p>
+        <ul class="rl-warn" style="margin-top: 4px">
+          {% for f in r.failures[:10] %}<li>{{ f }}</li>{% endfor %}
+        </ul>
+        {% if r.failures|length > 10 %}
+          <p class="muted" style="font-size: 12.5px">… and {{ r.failures|length - 10 }} more.</p>
+        {% endif %}
+      {% endif %}
+
       {% if r.warnings %}
-        <p class="rl-warn">⚠ {{ r.warnings|length }} Platzhalter-Warnung(en):</p>
+        <p class="rl-warn">⚠ {{ r.warnings|length }} placeholder warning(s):</p>
         <ul class="rl-warn" style="margin-top: 4px">
           {% for w in r.warnings[:10] %}<li>{{ w }}</li>{% endfor %}
         </ul>
@@ -29,14 +58,14 @@
       {% if r.translated %}
         <div class="tbl-wrap">
           <table class="tbl mt10">
-            <tr><th>Key</th><th>Quelle</th><th>Übersetzung</th></tr>
+            <tr><th>Key</th><th>Source</th><th>Translation</th></tr>
             {% for key, src, tgt in r.translated[:50] %}
               <tr><td><span class="code">{{ key }}</span></td><td class="muted">{{ src }}</td><td>{{ tgt }}</td></tr>
             {% endfor %}
           </table>
         </div>
         {% if r.translated|length > 50 %}
-          <p class="muted mt10" style="font-size: 12.5px">… und {{ r.translated|length - 50 }} weitere Keys.</p>
+          <p class="muted mt10" style="font-size: 12.5px">… and {{ r.translated|length - 50 }} more keys.</p>
         {% endif %}
       {% endif %}
     </div>
@@ -45,7 +74,7 @@
 
 {% if download_token %}
   <div class="formbtns mt14">
-    <a class="btn" href="{{ url_for('download', token=download_token) }}">⬇ Als ZIP herunterladen</a>
+    <a class="btn" href="{{ url_for('download', token=download_token) }}">⬇ Download as ZIP</a>
   </div>
 {% endif %}
 

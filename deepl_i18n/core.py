@@ -67,32 +67,32 @@ def load_config(config_path=None):
     path = config_path or _cwd_path("config.json")
     if not os.path.exists(path):
         raise ConfigError(
-            f"Config-Datei nicht gefunden: {path}\n"
-            "Kopiere config.example.json nach config.json und passe sie an, "
-            "oder gib den Pfad mit --config an."
+            f"Config file not found: {path}\n"
+            "Copy config.example.json to config.json and adjust it, "
+            "or pass the path with --config."
         )
     with open(path, encoding="utf-8") as f:
         try:
             return json.load(f)
         except json.JSONDecodeError as e:
-            raise ConfigError(f"Config-Datei enthaelt ungueltiges JSON ({path}): {e}")
+            raise ConfigError(f"Config file contains invalid JSON ({path}): {e}")
 
 
 def build_settings(config):
     """Baut ein validiertes Settings-Objekt aus der geladenen Config."""
     source_lang = config.get("source_lang", DEFAULT_SOURCE_LANG)
     if not isinstance(source_lang, str) or not source_lang.strip():
-        raise ConfigError("config: 'source_lang' muss ein nicht-leerer String sein (z.B. \"EN\").")
+        raise ConfigError("config: 'source_lang' must be a non-empty string (e.g. \"EN\").")
 
     output_languages = config.get("output_languages", DEFAULT_OUTPUT_LANGUAGES)
     if not isinstance(output_languages, list) or not output_languages:
-        raise ConfigError("config: 'output_languages' muss eine nicht-leere Liste von Sprachcodes sein.")
+        raise ConfigError("config: 'output_languages' must be a non-empty list of language codes.")
     if not all(isinstance(code, str) and code.strip() for code in output_languages):
-        raise ConfigError("config: 'output_languages' darf nur nicht-leere Sprachcode-Strings enthalten.")
+        raise ConfigError("config: 'output_languages' must contain only non-empty language code strings.")
 
     filename_overrides = config.get("filename_overrides", DEFAULT_FILENAME_OVERRIDES)
     if not isinstance(filename_overrides, dict):
-        raise ConfigError("config: 'filename_overrides' muss ein Objekt sein (Sprachcode -> Dateiname).")
+        raise ConfigError("config: 'filename_overrides' must be an object (language code -> filename).")
     filename_overrides = {k.upper(): v for k, v in filename_overrides.items()}
 
     formality = config.get("formality", DEFAULT_FORMALITY)
@@ -104,8 +104,8 @@ def build_settings(config):
                 continue
             if level not in VALID_FORMALITY:
                 raise ConfigError(
-                    f"config: 'formality.{code}' ungueltig: {level!r}. "
-                    f"Erlaubt: {', '.join(sorted(VALID_FORMALITY))}, default."
+                    f"config: 'formality.{code}' is invalid: {level!r}. "
+                    f"Allowed: {', '.join(sorted(VALID_FORMALITY))}, default."
                 )
             normalized[code.strip().upper()] = level
         formality = normalized
@@ -113,20 +113,20 @@ def build_settings(config):
         formality = None
     elif formality not in VALID_FORMALITY:
         raise ConfigError(
-            f"config: 'formality' ungueltig: {formality!r}. Erlaubt: {', '.join(sorted(VALID_FORMALITY))}, default."
+            f"config: 'formality' is invalid: {formality!r}. Allowed: {', '.join(sorted(VALID_FORMALITY))}, default."
         )
 
     context = config.get("context", DEFAULT_CONTEXT) or ""
     if not isinstance(context, str):
-        raise ConfigError("config: 'context' muss ein String sein.")
+        raise ConfigError("config: 'context' must be a string.")
 
     pattern_str = config.get("placeholder_pattern", DEFAULT_PLACEHOLDER_PATTERN)
     if not isinstance(pattern_str, str):
-        raise ConfigError("config: 'placeholder_pattern' muss ein Regex-String sein.")
+        raise ConfigError("config: 'placeholder_pattern' must be a regex string.")
     try:
         placeholder_pattern = re.compile(pattern_str)
     except re.error as e:
-        raise ConfigError(f"config: 'placeholder_pattern' ist kein gueltiger Regex: {e}")
+        raise ConfigError(f"config: 'placeholder_pattern' is not a valid regex: {e}")
 
     glossary_path = config.get("glossary")
     glossary = load_glossary_file(glossary_path) if glossary_path else None
@@ -134,7 +134,7 @@ def build_settings(config):
     file_format = config.get("file_format")
     if file_format is not None:
         if not isinstance(file_format, str):
-            raise ConfigError('config: \'file_format\' muss ein String sein (z.B. "json", "yaml").')
+            raise ConfigError('config: \'file_format\' must be a string (e.g. "json", "yaml").')
         # frueh validieren, damit ein Tippfehler sofort auffaellt
         formats.get_format_by_name(file_format)
 
@@ -143,7 +143,8 @@ def build_settings(config):
         model_type = None
     elif model_type not in VALID_MODEL_TYPES:
         raise ConfigError(
-            f"config: 'model_type' ungueltig: {model_type!r}. Erlaubt: {', '.join(sorted(VALID_MODEL_TYPES))}, default."
+            f"config: 'model_type' is invalid: {model_type!r}. "
+            f"Allowed: {', '.join(sorted(VALID_MODEL_TYPES))}, default."
         )
 
     return Settings(
@@ -182,7 +183,7 @@ def load_glossary_file(path):
     """
     resolved = path if os.path.isabs(path) else _cwd_path(path)
     if not os.path.exists(resolved):
-        raise ConfigError(f"Glossar-Datei nicht gefunden: {resolved}")
+        raise ConfigError(f"Glossary file not found: {resolved}")
     ext = os.path.splitext(resolved)[1].lower()
     if ext in (".csv", ".tsv"):
         return _load_glossary_table(resolved, delimiter="\t" if ext == ".tsv" else ",")
@@ -194,19 +195,19 @@ def _load_glossary_json(resolved):
         try:
             data = json.load(f)
         except json.JSONDecodeError as e:
-            raise ConfigError(f"Glossar-Datei enthaelt ungueltiges JSON ({resolved}): {e}")
+            raise ConfigError(f"Glossary file contains invalid JSON ({resolved}): {e}")
 
     dnt = data.get("doNotTranslate", [])
     if not isinstance(dnt, list) or not all(isinstance(t, str) for t in dnt):
-        raise ConfigError("glossary: 'doNotTranslate' muss eine Liste von Strings sein.")
+        raise ConfigError("glossary: 'doNotTranslate' must be a list of strings.")
 
     terms = data.get("terms", {})
     if not isinstance(terms, dict):
-        raise ConfigError("glossary: 'terms' muss ein Objekt sein.")
+        raise ConfigError("glossary: 'terms' must be an object.")
     normalized_terms = {}
     for term, mapping in terms.items():
         if not isinstance(mapping, dict) or not all(isinstance(v, str) for v in mapping.values()):
-            raise ConfigError(f"glossary: 'terms.{term}' muss ein Objekt Sprachcode->String sein.")
+            raise ConfigError(f"glossary: 'terms.{term}' must be an object mapping language code -> string.")
         # Sprachcodes gross normalisieren, damit sie zu output_languages passen
         normalized_terms[term] = {k.strip().upper(): v for k, v in mapping.items()}
 
@@ -222,8 +223,8 @@ def _load_glossary_table(resolved, delimiter):
     header = rows[0]
     if not header or header[0].strip().lower() not in ("term", "key", "source"):
         raise ConfigError(
-            "glossary CSV/TSV: erste Kopfzeilen-Spalte muss 'term' (oder 'key'/'source') "
-            "heissen, gefolgt von Sprachcode-Spalten."
+            "glossary CSV/TSV: the first header column must be named 'term' (or 'key'/'source'), "
+            "followed by language code columns."
         )
     langs = [c.strip().upper() for c in header[1:]]
 
@@ -263,12 +264,12 @@ def get_target(config, name):
     """Liefert das validierte Target-Objekt (input_path/output_dir)."""
     targets = config.get("targets")
     if not isinstance(targets, dict) or not targets:
-        raise ConfigError("config: 'targets' fehlt oder ist leer.")
+        raise ConfigError("config: 'targets' is missing or empty.")
     if name not in targets:
-        raise ConfigError(f"config: Target '{name}' nicht gefunden. Verfuegbar: {', '.join(targets)}")
+        raise ConfigError(f"config: target '{name}' not found. Available: {', '.join(targets)}")
     target = targets[name]
     if not isinstance(target, dict) or "input_path" not in target or "output_dir" not in target:
-        raise ConfigError(f"config: Target '{name}' braucht die Felder 'input_path' und 'output_dir'.")
+        raise ConfigError(f"config: target '{name}' needs the fields 'input_path' and 'output_dir'.")
     return target
 
 
@@ -298,8 +299,8 @@ def load_api_key():
                         return value
 
     raise ConfigError(
-        "Kein DeepL API-Key gefunden. Setze die Umgebungsvariable DEEPL_API_KEY "
-        "oder lege eine .env mit DEEPL_API_KEY=... im Arbeitsverzeichnis an."
+        "No DeepL API key found. Set the DEEPL_API_KEY environment variable, "
+        "or create a .env file containing DEEPL_API_KEY=... in the working directory."
     )
 
 
@@ -350,9 +351,9 @@ def check_placeholder_integrity(source_text, translated_text, pattern=PLACEHOLDE
     src = placeholder_multiset(source_text, pattern)
     tgt = placeholder_multiset(translated_text, pattern)
     if src != tgt:
-        return f"Platzhalter veraendert (Quelle {src} -> Ziel {tgt})"
+        return f"Placeholder changed (source {src} -> target {tgt})"
     if count_glued_placeholders(translated_text, pattern) > count_glued_placeholders(source_text, pattern):
-        return f"Platzhalter klebt an Wort-Zeichen (moegliche Korruption): {translated_text!r}"
+        return f"Placeholder glued to a word character (possible corruption): {translated_text!r}"
     return None
 
 
@@ -369,13 +370,31 @@ def load_supported_languages(translator, supported_lang_path):
             with open(supported_lang_path, encoding="utf-8") as f:
                 return json.load(f)
         else:
-            print(f"  Sprach-Cache ist {int(age_days)} Tage alt — wird aktualisiert...")
+            print(f"  Language cache is {int(age_days)} days old — refreshing...")
 
     langs = translator.get_target_languages()
     result = {lang.code: {"name": lang.name, "supports_formality": lang.supports_formality} for lang in langs}
     with open(supported_lang_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
     return result
+
+
+def load_source_languages(translator, path):
+    """Die QUELL-Sprachen von DeepL — eine andere Liste als die Zielsprachen!
+
+    Ziele kennen Regionsvarianten (EN-US, EN-GB, PT-BR), Quellen nicht: als source_lang
+    akzeptiert DeepL nur "EN"/"PT". Wer die Zielliste fuer das Quellfeld anbietet, fuehrt
+    direkt in "Value for 'source_lang' not supported". Gecacht wie die Zielliste."""
+    if os.path.exists(path):
+        age_days = (time.time() - os.path.getmtime(path)) / 86400
+        if age_days < CACHE_MAX_AGE_DAYS:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+
+    codes = sorted(lang.code.upper() for lang in translator.get_source_languages())
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(codes, f, indent=2)
+    return codes
 
 
 def count_string_keys(data):
@@ -485,8 +504,8 @@ def create_glossary_for_lang(translator, lang, settings):
         return None, None
     if not glossary_supported(translator, settings.source_lang, lang):
         return None, (
-            f"  Hinweis: DeepL unterstuetzt kein Glossar fuer "
-            f"{_base_lang(settings.source_lang)}->{_base_lang(lang)} — uebersprungen."
+            f"  Note: DeepL does not support a glossary for "
+            f"{_base_lang(settings.source_lang)}->{_base_lang(lang)} — skipped."
         )
     try:
         glossary_obj = translator.create_glossary(
@@ -495,9 +514,9 @@ def create_glossary_for_lang(translator, lang, settings):
             target_lang=_base_lang(lang),
             entries=entries,
         )
-        return glossary_obj, f"  Glossar aktiv: {len(entries)} Eintraege"
+        return glossary_obj, f"  Glossary active: {len(entries)} entries"
     except Exception as e:
-        return None, f"  Warnung: Glossar konnte nicht erstellt werden: {e}"
+        return None, f"  Warning: could not create glossary: {e}"
 
 
 def _batch_request(translator, wrapped_texts, base_args):
@@ -509,11 +528,11 @@ def _batch_request(translator, wrapped_texts, base_args):
             results = translator.translate_text(wrapped_texts, **base_args)
         except deepl.TooManyRequestsException:
             wait = RETRY_WAIT_SECONDS * attempt
-            print(f"\n  Rate-Limit — warte {wait}s (Versuch {attempt}/{MAX_RETRIES})...")
+            print(f"\n  Rate limit — waiting {wait}s (attempt {attempt}/{MAX_RETRIES})...")
             time.sleep(wait)
             continue
         except Exception as e:
-            print(f"\n  Fehler bei Batch-Uebersetzung: {e}")
+            print(f"\n  Batch translation failed: {e}")
             return None, 0
         # Bei Listen-Input liefert deepl eine Liste zurueck.
         billed = sum(getattr(r, "billed_characters", 0) or 0 for r in results)
@@ -523,7 +542,11 @@ def _batch_request(translator, wrapped_texts, base_args):
 
 def _translate_one(translator, source_text, base_args, settings):
     """Uebersetzt einen einzelnen Text (Fallback fuer im Batch beschaedigte Keys).
-    Gibt (text, warnung_oder_None, abgerechnete_zeichen) zurueck."""
+    Gibt (text, warnung_oder_None, abgerechnete_zeichen) zurueck.
+
+    text ist None, wenn die Uebersetzung FEHLGESCHLAGEN ist (API-Fehler, Rate-Limit
+    erschoepft). Wichtig: nicht "" — ein leerer String waere eine gueltige Uebersetzung
+    und wuerde die vorhandene Uebersetzung in der Zieldatei ueberschreiben."""
     wrapped = wrap_placeholders_with_tags(source_text, settings.placeholder_pattern)
     warn = None
     for attempt in range(1, MAX_RETRIES + 1):
@@ -535,18 +558,27 @@ def _translate_one(translator, source_text, base_args, settings):
             time.sleep(RETRY_WAIT_SECONDS * attempt)
             continue
         except Exception as e:
-            return "", f"Fehler: {e}", 0
+            return None, f"Error: {e}", 0
         warn = check_placeholder_integrity(source_text, candidate, settings.placeholder_pattern)
         if warn is None:
             return candidate, None, billed
         if attempt < MAX_RETRIES:
             continue
         return candidate, warn, billed  # letzten Versuch mit Warnung behalten
-    return "", warn, 0
+    return None, warn or "Error: rate limit — no attempt succeeded", 0
 
 
 def translate_missing_batched(
-    translator, lang, missing, supports_formality, settings, warnings=None, glossary=None, stats=None, on_advance=None
+    translator,
+    lang,
+    missing,
+    supports_formality,
+    settings,
+    warnings=None,
+    glossary=None,
+    stats=None,
+    on_advance=None,
+    failures=None,
 ):
     """Uebersetzt alle fehlenden Keys in Batches (bis 50 pro Request).
 
@@ -557,7 +589,11 @@ def translate_missing_batched(
     missing: Liste von (full_key, source_text).
     stats: optionales dict; 'billed' wird um die abgerechneten Zeichen erhoeht.
     on_advance: optionaler Callback, wird pro eindeutigem Text einmal aufgerufen (Fortschritt).
-    Rueckgabe: dict full_key -> uebersetzter Text (leer bei Totalausfall).
+    failures: optionale Liste; gescheiterte Keys werden als "lang / key: Grund" angehaengt.
+
+    Rueckgabe: dict full_key -> uebersetzter Text — NUR fuer erfolgreich uebersetzte Keys.
+    Gescheiterte Keys fehlen im dict. apply_translations() faellt fuer sie auf den
+    vorhandenen Wert der Zieldatei zurueck, statt ihn mit "" zu ueberschreiben.
     """
     base_args = _build_translate_args(lang, supports_formality, settings, glossary)
 
@@ -591,17 +627,23 @@ def translate_missing_batched(
                     if stats is not None:
                         stats["billed"] = stats.get("billed", 0) + one_billed
 
-            text_translation[source_text] = text if text is not None else ""
+            text_translation[source_text] = text  # None = fehlgeschlagen
             text_warning[source_text] = warn
 
             if on_advance:
                 on_advance()
 
-    # Uebersetzungen auf ALLE Keys verteilen; Warnungen pro betroffenem Key
+    # Uebersetzungen auf ALLE Keys verteilen; Warnungen/Fehler pro betroffenem Key
     translations = {}
     for full_key, source_text in missing:
-        translations[full_key] = text_translation.get(source_text, "")
+        text = text_translation.get(source_text)
         warn = text_warning.get(source_text)
+        if text is None:
+            # Fehlgeschlagen: Key NICHT ins dict -> die Zieldatei behaelt ihren Wert.
+            if failures is not None:
+                failures.append(f"{lang} / {full_key}: {warn or 'translation failed'}")
+            continue
+        translations[full_key] = text
         if warn and warnings is not None:
             warnings.append(f"{lang} / {full_key}: {warn}")
 
@@ -638,7 +680,7 @@ def print_usage(translator=None):
         translator = deepl.Translator(load_api_key())
     api_usage = translator.get_usage()
 
-    print("\n=== DeepL API Verbrauch (Echtzeit) ===\n")
+    print("\n=== DeepL API usage (live) ===\n")
 
     if api_usage.character.valid:
         used = api_usage.character.count
@@ -646,17 +688,17 @@ def print_usage(translator=None):
         remaining = limit - used
         percent = (used / limit) * 100 if limit > 0 else 0
 
-        print(f"Verbraucht:  {used:,} Zeichen")
-        print(f"Limit:       {limit:,} Zeichen")
-        print(f"Verbleibend: {remaining:,} Zeichen")
-        print(f"Auslastung:  {percent:.1f}%")
+        print(f"Used:        {used:,} characters")
+        print(f"Limit:       {limit:,} characters")
+        print(f"Remaining:   {remaining:,} characters")
+        print(f"Utilization: {percent:.1f}%")
 
         bar_len = 30
         filled = int(bar_len * used / limit) if limit > 0 else 0
         bar = "#" * filled + "-" * (bar_len - filled)
         print(f"             [{bar}]")
     else:
-        print("Zeichenverbrauch konnte nicht abgerufen werden.")
+        print("Could not retrieve character usage.")
 
 
 def _output_path(output_dir, lang, settings, ext):
@@ -670,7 +712,7 @@ def _backup_if_requested(path, backup):
         try:
             shutil.copy2(path, path + ".bak")
         except OSError as e:
-            print(f"  Warnung: Backup fehlgeschlagen ({path}.bak): {e}")
+            print(f"  Warning: backup failed ({path}.bak): {e}")
 
 
 def check_translations(input_path, output_dir, settings, lang_filter=None):
@@ -680,25 +722,25 @@ def check_translations(input_path, output_dir, settings, lang_filter=None):
     issues = []
 
     if not os.path.exists(input_path):
-        return [f"Master-Datei nicht gefunden: {input_path}"]
+        return [f"Master file not found: {input_path}"]
     fmt, ext = formats.detect(input_path, settings.file_format)
     try:
         master_data = fmt.load(input_path)
     except ConfigError as e:
-        return [f"Master-Datei: {e}"]
+        return [f"Master file: {e}"]
     if not os.path.isdir(output_dir):
-        return [f"Output-Verzeichnis nicht gefunden: {output_dir}"]
+        return [f"Output directory not found: {output_dir}"]
 
     languages = settings.output_languages
     if lang_filter:
         if lang_filter not in settings.output_languages:
-            return [f"Sprache '{lang_filter}' nicht in der Sprachliste."]
+            return [f"Language '{lang_filter}' is not in the language list."]
         languages = [lang_filter]
 
     for lang in languages:
         output_path = _output_path(output_dir, lang, settings, ext)
         if not os.path.exists(output_path):
-            issues.append(f"{lang}: Datei fehlt ({os.path.basename(output_path)})")
+            issues.append(f"{lang}: file missing ({os.path.basename(output_path)})")
             continue
         try:
             existing = fmt.load(output_path)
@@ -708,7 +750,7 @@ def check_translations(input_path, output_dir, settings, lang_filter=None):
 
         missing = collect_missing_keys(master_data, existing)
         if missing:
-            issues.append(f"{lang}: {len(missing)} fehlende/leere Keys")
+            issues.append(f"{lang}: {len(missing)} missing/empty keys")
 
         for full_key, src, tgt in collect_translated_pairs(master_data, existing):
             problem = check_placeholder_integrity(src, tgt, settings.placeholder_pattern)
@@ -722,16 +764,16 @@ def estimate(input_path, output_dir, settings, lang_filter=None):
     """Reine Schaetzung (KEINE API-Aufrufe, kein Schreiben): wie viele Keys/Zeichen
     fehlen je Sprache und passt es ins DeepL-Free-Kontingent. Fuer MCP/Skripte."""
     if not os.path.exists(input_path):
-        raise ConfigError(f"Master-Datei nicht gefunden: {input_path}")
+        raise ConfigError(f"Master file not found: {input_path}")
     fmt, ext = formats.detect(input_path, settings.file_format)
     master_data = fmt.load(input_path)
     if not os.path.isdir(output_dir):
-        raise ConfigError(f"Output-Verzeichnis nicht gefunden: {output_dir}")
+        raise ConfigError(f"Output directory not found: {output_dir}")
 
     languages = settings.output_languages
     if lang_filter:
         if lang_filter not in settings.output_languages:
-            raise ConfigError(f"Sprache '{lang_filter}' nicht in der Sprachliste.")
+            raise ConfigError(f"Language '{lang_filter}' is not in the language list.")
         languages = [lang_filter]
 
     per_language = {}
@@ -783,31 +825,31 @@ def get_usage_info(translator=None):
 def _print_dry_run(input_path, output_dir, settings, lang_filter=None, override=False):
     """Dry-Run-Ausgabe OHNE API/Key: fehlende Keys/Zeichen je Sprache + ob es ins
     DeepL-Free-Kontingent passt. So kann man vor dem Besorgen eines Keys schaetzen."""
-    print("=== DRY RUN — keine API-Aufrufe, kein API-Key noetig, nichts wird geschrieben ===\n")
+    print("=== DRY RUN — no API calls, no API key needed, nothing is written ===\n")
 
     if not os.path.exists(input_path):
-        print(f"FEHLER: Master-Datei nicht gefunden: {input_path}")
+        print(f"ERROR: Master file not found: {input_path}")
         return 1
     fmt, ext = formats.detect(input_path, settings.file_format)
     try:
         master_data = fmt.load(input_path)
     except ConfigError as e:
-        print(f"FEHLER: Master-Datei: {e}")
+        print(f"ERROR: Master file: {e}")
         return 1
     if not os.path.isdir(output_dir):
-        print(f"FEHLER: Output-Verzeichnis nicht gefunden: {output_dir}")
+        print(f"ERROR: Output directory not found: {output_dir}")
         return 1
 
     languages = settings.output_languages
     if lang_filter:
         if lang_filter not in settings.output_languages:
             print(
-                f"FEHLER: Sprache '{lang_filter}' nicht in der Sprachliste. "
-                f"Verfuegbar: {', '.join(settings.output_languages)}"
+                f"ERROR: Language '{lang_filter}' is not in the language list. "
+                f"Available: {', '.join(settings.output_languages)}"
             )
             return 1
         languages = [lang_filter]
-        print(f"Nur Sprache: {lang_filter}\n")
+        print(f"Language only: {lang_filter}\n")
 
     total_chars = 0
     total_keys = 0
@@ -821,7 +863,7 @@ def _print_dry_run(input_path, output_dir, settings, lang_filter=None, override=
             try:
                 existing_data = fmt.load(output_path)
             except ConfigError as e:
-                errors.append(f"{output_path}: {e} — wird ignoriert.")
+                errors.append(f"{output_path}: {e} — ignored.")
         cleaned = remove_obsolete_keys(master_data, existing_data)
         missing = collect_missing_keys(master_data, cleaned, override=override)
         lang_chars = sum(len(text) for _, text in missing)
@@ -829,27 +871,29 @@ def _print_dry_run(input_path, output_dir, settings, lang_filter=None, override=
         total_chars += lang_chars
         total_keys += lang_keys
 
-        status = "nichts zu tun" if lang_keys == 0 else f"{lang_keys}/{total_master_keys} Keys, {lang_chars:,} Zeichen"
+        status = (
+            "nothing to do" if lang_keys == 0 else f"{lang_keys}/{total_master_keys} keys, {lang_chars:,} characters"
+        )
         print(f"  {lang:6s}  {status}")
         if 0 < lang_keys <= 10:
             for full_key, text in missing:
                 preview = text[:60] + "..." if len(text) > 60 else text
                 print(f'           - {full_key}: "{preview}"')
 
-    print("\n--- Zusammenfassung ---")
-    print(f"Sprachen:        {len(languages)}")
-    print(f"Master-Keys:     {total_master_keys}")
-    print(f"Fehlende Keys:   {total_keys} (ueber alle Sprachen)")
-    print(f"Zeichen gesamt:  {total_chars:,}")
-    print("Frei-Kontingent: 500.000 Zeichen/Monat")
+    print("\n--- Summary ---")
+    print(f"Languages:        {len(languages)}")
+    print(f"Master keys:      {total_master_keys}")
+    print(f"Missing keys:     {total_keys} (across all languages)")
+    print(f"Characters total: {total_chars:,}")
+    print("Free tier:        500,000 characters/month")
     if total_chars <= 500_000:
-        console.msg(f"Ergebnis:        Passt ins Free-Abo ({500_000 - total_chars:,} Zeichen uebrig)", "success")
+        console.msg(f"Result:           Fits the free tier ({500_000 - total_chars:,} characters left)", "success")
     else:
         console.msg(
-            f"Ergebnis:        Ueberschreitet Free-Abo um {total_chars - 500_000:,} Zeichen — Pro noetig", "warn"
+            f"Result:           Exceeds the free tier by {total_chars - 500_000:,} characters — Pro required", "warn"
         )
     if errors:
-        console.msg("\nFehler/Warnungen:", "warn")
+        console.msg("\nErrors/warnings:", "warn")
         for err in errors:
             console.msg(f"  - {err}", "warn")
     return 0
@@ -869,8 +913,8 @@ def _translate_language(
     show_progress,
     prog,
 ):
-    """Uebersetzt EINE Sprache und schreibt die Datei. Gibt (ausgabezeilen, abgerechnete_zeichen)
-    zurueck. show_progress=True druckt sofort (mit Live-Balken); False puffert die Zeilen
+    """Uebersetzt EINE Sprache und schreibt die Datei. Gibt (ausgabezeilen, abgerechnete_zeichen,
+    fehler) zurueck. show_progress=True druckt sofort (mit Live-Balken); False puffert die Zeilen
     (fuer den parallelen Modus, damit Ausgaben nicht ineinander laufen)."""
     out = []
 
@@ -886,23 +930,23 @@ def _translate_language(
         try:
             existing_data = fmt.load(output_path)
         except ConfigError as e:
-            emit(f"  Warnung: {output_path}: {e} — wird ignoriert.")
+            emit(f"  Warning: {output_path}: {e} — ignored.")
 
     cleaned = remove_obsolete_keys(master_data, existing_data)
     missing = collect_missing_keys(master_data, cleaned, override=override)
     missing_count = len(missing)
 
     if missing_count == 0:
-        emit(f"\n{lang}: nichts zu tun")
+        emit(f"\n{lang}: nothing to do")
         _backup_if_requested(output_path, backup)
         fmt.dump(cleaned, output_path, lang=lang)
-        return out, 0
+        return out, 0, []
 
     n_unique = len({text for _, text in missing})
     if n_unique < missing_count:
-        emit(f"\n{lang}: {missing_count} Keys ({n_unique} eindeutige Texte) zu uebersetzen...")
+        emit(f"\n{lang}: {missing_count} keys ({n_unique} unique texts) to translate...")
     else:
-        emit(f"\n{lang}: {missing_count} Keys zu uebersetzen...")
+        emit(f"\n{lang}: {missing_count} keys to translate...")
 
     glossary_obj, note = create_glossary_for_lang(translator, lang, settings)
     if note:
@@ -910,6 +954,7 @@ def _translate_language(
 
     stats = {"billed": 0}
     lang_warnings = []
+    lang_failures = []
     try:
         with prog.bar(lang, n_unique) as bar:
             translations = translate_missing_batched(
@@ -922,6 +967,7 @@ def _translate_language(
                 glossary=glossary_obj,
                 stats=stats,
                 on_advance=bar.advance,
+                failures=lang_failures,
             )
     finally:
         if glossary_obj is not None:
@@ -934,15 +980,24 @@ def _translate_language(
     _backup_if_requested(output_path, backup)
     fmt.dump(translated_data, output_path, lang=lang)
 
-    emit(f"  Gespeichert: {output_path}")
+    if lang_failures:
+        # Die gescheiterten Keys stehen NICHT in der Datei — der vorhandene Wert bleibt.
+        emit(f"  Saved: {output_path} ({len(translations)} of {missing_count} keys)")
+        emit(f"  {len(lang_failures)} key(s) FAILED and were left unchanged:")
+        for f in lang_failures[:20]:
+            emit(f"    - {f}")
+        if len(lang_failures) > 20:
+            emit(f"    ... and {len(lang_failures) - 20} more")
+    else:
+        emit(f"  Saved: {output_path}")
     if lang_warnings:
-        emit(f"  {len(lang_warnings)} Platzhalter-Warnung(en):")
+        emit(f"  {len(lang_warnings)} placeholder warning(s):")
         for w in lang_warnings[:20]:
             emit(f"    - {w}")
         if len(lang_warnings) > 20:
-            emit(f"    ... und {len(lang_warnings) - 20} weitere")
+            emit(f"    ... and {len(lang_warnings) - 20} more")
 
-    return out, stats["billed"]
+    return out, stats["billed"], lang_failures
 
 
 def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, override=False, backup=False, parallel=1):
@@ -955,18 +1010,18 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
     supported_lang_path = os.path.join(output_dir, "supported_languages.json")
 
     if not os.path.exists(input_path):
-        print(f"FEHLER: Master-Datei nicht gefunden: {input_path}")
+        print(f"ERROR: Master file not found: {input_path}")
         return 1
 
     fmt, ext = formats.detect(input_path, settings.file_format)
     try:
         master_data = fmt.load(input_path)
     except ConfigError as e:
-        print(f"FEHLER: Master-Datei: {e}")
+        print(f"ERROR: Master file: {e}")
         return 1
 
     if not os.path.isdir(output_dir):
-        print(f"FEHLER: Output-Verzeichnis nicht gefunden: {output_dir}")
+        print(f"ERROR: Output directory not found: {output_dir}")
         return 1
 
     supported_languages = load_supported_languages(translator, supported_lang_path)
@@ -975,23 +1030,24 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
     if lang_filter:
         if lang_filter not in settings.output_languages:
             print(
-                f"FEHLER: Sprache '{lang_filter}' nicht in der Sprachliste. "
-                f"Verfuegbar: {', '.join(settings.output_languages)}"
+                f"ERROR: Language '{lang_filter}' is not in the language list. "
+                f"Available: {', '.join(settings.output_languages)}"
             )
             return 1
         languages = [lang_filter]
-        print(f"Nur Sprache: {lang_filter}\n")
+        print(f"Language only: {lang_filter}\n")
 
     errors = []
+    failures = []  # einzelne Keys, die an der API gescheitert sind
     todo = []
     for lang in languages:
         if lang not in supported_languages:
-            errors.append(f"Sprache {lang} wird von DeepL nicht unterstuetzt.")
+            errors.append(f"Language {lang} is not supported by DeepL.")
         else:
             todo.append(lang)
 
     if settings.model_type:
-        print(f"DeepL-Modell: {settings.model_type}\n")
+        print(f"DeepL model: {settings.model_type}\n")
 
     total_billed = 0
     workers = min(parallel, len(todo)) if parallel > 1 else 1
@@ -1000,7 +1056,7 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
         # Glossar-Sprachliste einmal vorwaermen, damit der Cache nicht im Rennen steht
         if settings.glossary:
             glossary_supported(translator, settings.source_lang, todo[0])
-        console.msg(f"Parallel: {workers} Sprachen gleichzeitig\n", "muted")
+        console.msg(f"Parallel: {workers} languages at once\n", "muted")
         from concurrent.futures import ThreadPoolExecutor
 
         parallel_mode = "parallel" if console.USE_RICH else "off"
@@ -1026,19 +1082,20 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
                         prog=prog,
                     )
                 except Exception as e:
-                    return [f"\n{lang}: FEHLER: {e}"], 0
+                    return [f"\n{lang}: ERROR: {e}"], 0, [f"{lang}: {e}"]
 
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 results = list(ex.map(work, todo))  # Reihenfolge bleibt = todo
-        for lines, billed in results:
+        for lines, billed, lang_failures in results:
             for line in lines:
                 print(line)
             total_billed += billed
+            failures.extend(lang_failures)
     else:
         with console.Progress("seq") as prog:
             for lang in todo:
                 sf = supported_languages[lang]["supports_formality"]
-                _, billed = _translate_language(
+                _, billed, lang_failures = _translate_language(
                     translator,
                     lang,
                     master_data,
@@ -1053,17 +1110,24 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
                     prog=prog,
                 )
                 total_billed += billed
+                failures.extend(lang_failures)
 
-    console.msg("\nAlle Uebersetzungen abgeschlossen.", "success")
+    # Ein Lauf, in dem Keys gescheitert sind, ist KEIN Erfolg — sonst laeuft er in CI
+    # gruen durch, obwohl Uebersetzungen fehlen.
+    if failures:
+        console.msg(f"\nFinished with {len(failures)} FAILED key(s).", "error")
+        console.msg("The affected keys were left unchanged — nothing was overwritten.", "warn")
+    else:
+        console.msg("\nAll translations finished.", "success")
     if total_billed:
-        console.msg(f"Diesen Lauf abgerechnet: {total_billed:,} Zeichen")
+        console.msg(f"Billed for this run: {total_billed:,} characters")
     if errors:
-        console.msg("\nFehler/Warnungen:", "warn")
+        console.msg("\nErrors/warnings:", "warn")
         for err in errors:
             console.msg(f"  - {err}", "warn")
 
     print_usage(translator)
-    return 0
+    return 1 if (failures or errors) else 0
 
 
 def translate_target(input_path, output_dir, settings, lang_filter=None, override=False, backup=False, api_key=None):
@@ -1075,19 +1139,23 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
         {
           "languages": [
             {"lang", "status": "translated|nothing|unsupported",
-             "output_path", "count", "billed", "warnings": [...],
+             "output_path", "count", "billed", "warnings": [...], "failures": [...],
              "translated": [(full_key, source, translation), ...]}  # nur bei "translated"
           ],
           "total_billed": int,
+          "total_failures": int,   # Keys, die an der API gescheitert sind
         }
+
+    Gescheiterte Keys werden NICHT geschrieben (die Zieldatei behaelt ihren Wert) und
+    tauchen nicht in "translated" auf — sie stehen in "failures".
     api_key: optionaler DeepL-Key. Wird er uebergeben, gilt er NUR fuer diesen Aufruf
     (kein Schreiben in os.environ) — so leckt ein per Request eingegebener Key nicht in
     andere Aufrufe. Ohne api_key wird load_api_key() (env/.env) genutzt.
     Kann ConfigError werfen (fehlende Datei/Verzeichnis/Key)."""
     if not os.path.exists(input_path):
-        raise ConfigError(f"Master-Datei nicht gefunden: {input_path}")
+        raise ConfigError(f"Master file not found: {input_path}")
     if not os.path.isdir(output_dir):
-        raise ConfigError(f"Output-Verzeichnis nicht gefunden: {output_dir}")
+        raise ConfigError(f"Output directory not found: {output_dir}")
 
     translator = deepl.Translator(api_key.strip() if api_key and api_key.strip() else load_api_key())
     fmt, ext = formats.detect(input_path, settings.file_format)
@@ -1097,11 +1165,12 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
     languages = settings.output_languages
     if lang_filter:
         if lang_filter not in settings.output_languages:
-            raise ConfigError(f"Sprache '{lang_filter}' nicht in der Sprachliste.")
+            raise ConfigError(f"Language '{lang_filter}' is not in the language list.")
         languages = [lang_filter]
 
     results = []
     total_billed = 0
+    total_failures = 0
     for lang in languages:
         if lang not in supported:
             results.append({"lang": lang, "status": "unsupported"})
@@ -1129,6 +1198,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
                     "count": 0,
                     "billed": 0,
                     "warnings": [],
+                    "failures": [],
                     "translated": [],
                 }
             )
@@ -1137,6 +1207,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
         glossary_obj, _ = create_glossary_for_lang(translator, lang, settings)
         stats = {"billed": 0}
         warnings = []
+        lang_failures = []
         try:
             translations = translate_missing_batched(
                 translator,
@@ -1147,6 +1218,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
                 warnings=warnings,
                 glossary=glossary_obj,
                 stats=stats,
+                failures=lang_failures,
             )
         finally:
             if glossary_obj is not None:
@@ -1159,18 +1231,21 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
         _backup_if_requested(output_path, backup)
         fmt.dump(translated_data, output_path, lang=lang)
 
-        pairs = [(fk, src, translations.get(fk, "")) for fk, src in missing]
+        # Gescheiterte Keys stehen nicht im dict -> nicht als leere Uebersetzung anzeigen.
+        pairs = [(fk, src, translations[fk]) for fk, src in missing if fk in translations]
         total_billed += stats["billed"]
+        total_failures += len(lang_failures)
         results.append(
             {
                 "lang": lang,
                 "status": "translated",
                 "output_path": output_path,
-                "count": len(missing),
+                "count": len(pairs),
                 "billed": stats["billed"],
                 "warnings": warnings,
+                "failures": lang_failures,
                 "translated": pairs,
             }
         )
 
-    return {"languages": results, "total_billed": total_billed}
+    return {"languages": results, "total_billed": total_billed, "total_failures": total_failures}

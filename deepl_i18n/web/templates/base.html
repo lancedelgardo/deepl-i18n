@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,7 +23,7 @@
       <div class="brand-mark">文A</div>
       <div>
         <div class="brand-name">deepl-i18n</div>
-        <div class="brand-tag">lokal · 127.0.0.1</div>
+        <div class="brand-tag">local · 127.0.0.1</div>
       </div>
     </div>
 
@@ -31,32 +31,36 @@
       <a class="navlink {{ 'on' if nav_group == 'dash' }}" href="{{ url_for('dashboard') }}">Dashboard</a>
 
       {# Die Workflow-Seiten brauchen ein Target; ohne eins fuehren sie nirgendwohin und
-         bleiben ausgegraut. "Ergebnis" entsteht nur als Antwort auf einen Uebersetzungs-
+         bleiben ausgegraut. "Result" entsteht nur als Antwort auf einen Uebersetzungs-
          lauf (POST) — dafuer gibt es keine URL, die man vorher anspringen koennte. #}
-      <div class="navsec">Projekt-Workflow{% if current_target %} · {{ current_target }}{% endif %}</div>
+      <div class="navsec">Project workflow{% if current_target %} · {{ current_target }}{% endif %}</div>
       {% if nav_target %}
-        <a class="navsub {{ 'on' if page == 'estimate' }}" href="{{ url_for('estimate', target=nav_target) }}">Vorschau · Kosten</a>
+        <a class="navsub {{ 'on' if page == 'estimate' }}" href="{{ url_for('estimate', target=nav_target) }}">Preview · Cost</a>
         <a class="navsub {{ 'on' if page == 'check' }}" href="{{ url_for('check', target=nav_target) }}">Check</a>
       {% else %}
-        <span class="navsub off" title="Kein Target in der config.json">Vorschau · Kosten</span>
-        <span class="navsub off" title="Kein Target in der config.json">Check</span>
+        <span class="navsub off" title="No target in config.json">Preview · Cost</span>
+        <span class="navsub off" title="No target in config.json">Check</span>
       {% endif %}
       {% if page == 'result' %}
-        <span class="navsub on">Ergebnis</span>
+        <span class="navsub on">Result</span>
       {% else %}
-        <span class="navsub off" title="Erscheint nach einem Übersetzungslauf">Ergebnis</span>
+        <span class="navsub off" title="Appears after a translation run">Result</span>
       {% endif %}
 
       <a class="navlink {{ 'on' if nav_group == 'up' }}" href="{{ url_for('upload') }}">Upload</a>
       {% if page == 'upload_estimate' %}
-        <span class="navsub on">Upload-Vorschau</span>
+        <span class="navsub on">Upload preview</span>
       {% else %}
-        <span class="navsub off" title="Erscheint nach dem Hochladen einer Datei">Upload-Vorschau</span>
+        <span class="navsub off" title="Appears after uploading a file">Upload preview</span>
       {% endif %}
 
       <div class="navsec">System</div>
-      <a class="navlink {{ 'on' if nav_group == 'settings' }}" href="{{ url_for('settings') }}">Einstellungen</a>
+      <a class="navlink {{ 'on' if nav_group == 'settings' }}" href="{{ url_for('settings') }}">Settings</a>
       <a class="navlink {{ 'on' if nav_group == 'mcp' }}" href="{{ url_for('mcp') }}">MCP</a>
+
+      <div class="navsec">Help</div>
+      <a class="navlink {{ 'on' if nav_group == 'docs' }}" href="{{ url_for('docs') }}">Documentation</a>
+      <a class="navlink {{ 'on' if nav_group == 'changelog' }}" href="{{ url_for('changelog') }}">Changelog</a>
     </nav>
 
   </header>
@@ -65,14 +69,14 @@
     <div class="topbar">
       <div class="keybadge">
         {% if key_ok %}
-          <span class="dot-accent"></span>API-Key aktiv
+          <span class="dot-accent"></span>API key active
         {% else %}
-          <span class="dot-accent" style="background: var(--warn)"></span>Kein API-Key
+          <span class="dot-accent" style="background: var(--warn)"></span>No API key
         {% endif %}
       </div>
       <div class="tt" id="theme-toggle">
-        <button type="button" data-theme-set="light">Hell</button>
-        <button type="button" data-theme-set="dark">Dunkel</button>
+        <button type="button" data-theme-set="light">Light</button>
+        <button type="button" data-theme-set="dark">Dark</button>
       </div>
     </div>
 
@@ -82,7 +86,7 @@
 
     <footer class="ft">
       <span class="dot-accent"></span>
-      Läuft lokal auf 127.0.0.1 — dein API-Key und deine Dateien bleiben auf diesem Rechner.
+      Runs locally on 127.0.0.1 — your API key and your files stay on this machine.
     </footer>
   </div>
 

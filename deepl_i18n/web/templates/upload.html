@@ -1,24 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
 
-<h3 class="page-h">Upload-Wizard</h3>
-<p class="page-sub">Quelldatei hochladen, Sprachen wählen, Vorschau, übersetzen, ZIP laden — ganz ohne config.json.</p>
+<h3 class="page-h">Upload wizard</h3>
+<p class="page-sub">Upload a source file, pick the languages, preview, translate, download a ZIP — no config.json needed.</p>
 
 <form class="card js-busy" method="post" action="{{ url_for('upload_estimate') }}" enctype="multipart/form-data">
   <div class="drop">
     <div class="di">⤒</div>
-    <div class="dt">Quelldatei wählen</div>
+    <div class="dt">Choose a source file</div>
     <div class="dm">json · yaml · arb · strings · properties · xml · csv</div>
     <input type="file" name="file" required>
   </div>
 
   <div class="row2">
     <div class="field">
-      <label class="lbl" for="u-src">Quellsprache</label>
+      <label class="lbl" for="u-src">Source language</label>
       <input class="input" id="u-src" name="source_lang" value="EN">
     </div>
     <div class="field">
-      <label class="lbl" for="u-tgt">Zielsprachen <span class="hint">komma-getrennt</span></label>
+      <label class="lbl" for="u-tgt">Target languages <span class="hint">comma-separated</span></label>
       <input class="input" id="u-tgt" name="target_langs" value="DE, FR, ES" required>
     </div>
   </div>
@@ -33,22 +33,22 @@
       </select>
     </div>
     <div class="field">
-      <label class="lbl" for="u-fmt">Format erzwingen</label>
+      <label class="lbl" for="u-fmt">Force format</label>
       <select class="select" id="u-fmt" name="file_format">
-        <option value="">auto (an Endung)</option>
+        <option value="">auto (from the extension)</option>
         {% for f in formats %}<option>{{ f }}</option>{% endfor %}
       </select>
     </div>
   </div>
 
   <div class="field">
-    <label class="lbl" for="u-ctx">Kontext <span class="hint">optional — hilft DeepL bei Mehrdeutigkeiten</span></label>
+    <label class="lbl" for="u-ctx">Context <span class="hint">optional — helps DeepL with ambiguous strings</span></label>
     <textarea class="textarea" id="u-ctx" name="context" rows="2"
-      placeholder="z. B. UI-Strings einer Finanz-App, Ton: sachlich"></textarea>
+      placeholder="e.g. UI strings of a finance app, tone: factual"></textarea>
   </div>
 
   <div class="formbtns">
-    <button class="btn" type="submit" data-busy-label="Wird gelesen …">Vorschau →</button>
+    <button class="btn" type="submit" data-busy-label="Reading …">Preview →</button>
   </div>
 </form>
 

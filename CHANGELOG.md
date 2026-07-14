@@ -6,8 +6,42 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [1.0.0] — 2026-07-14
+
+First stable release. Full reference: see the **Documentation** page in the web UI
+(`deepl-i18n serve` → Documentation), or [README.md](README.md).
+
+### Highlights
+
+- **Translate only what's missing.** Existing translations are kept, obsolete keys removed.
+- **Placeholders stay intact.** `{{ name }}`, `%s`, `{0}` — configurable pattern, with
+  integrity checks that catch corruption.
+- **8 file formats.** JSON, YAML (comments preserved), Java `.properties`, iOS `.strings`,
+  Flutter `.arb` (`@@locale` set), Android `strings.xml` (arrays + plurals), CSV, gettext `.po`.
+- **Know the cost first.** `--dry-run` estimates keys, characters and free-tier fit —
+  no API key needed.
+- **CI gate.** `check` exits non-zero on missing keys or broken placeholders. `--json`
+  everywhere. Reusable GitHub Action included.
+- **Translation memory.** Repeated source strings ("OK", "Cancel") are translated once
+  per run, not once per key.
+- **Glossary.** `doNotTranslate` + fixed terms, as JSON or CSV, via native ephemeral
+  DeepL glossaries.
+- **Tone control.** `context` and `formality` (global or per language).
+- **Web UI** (`serve`): dashboard, settings editor, upload wizard (no `config.json` needed),
+  MCP setup page with self-test, docs and changelog. Local-only, light/dark.
+- **MCP server.** Four tools for Claude Desktop / Claude Code, three of them free.
+- **Any OpenAI-compatible LLM** as an alternative engine (LM Studio, Ollama, OpenAI, Groq …),
+  plus `compare` to put it side by side with DeepL.
+- **Watch mode** with optional auto-commit; `--parallel` for concurrent languages.
+- **Ships as** a pip package, a standalone binary (Windows/macOS/Linux) and a Docker image.
+
 ### Added
 
+- Web UI **Documentation** and **Changelog** pages: `README.md` and `CHANGELOG.md` rendered
+  in the browser (remote images such as badges are stripped, so the UI stays offline).
+- The web UI is now entirely in English.
 - Web UI redesign: sidebar navigation, light/dark theme, proper typography and spacing,
   loading states on the buttons that cost quota (no more double-submitting a translation
   run), and a favicon. Templates and assets moved out of the inline strings in `app.py`
@@ -74,6 +108,21 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **A failed translation no longer overwrites a good one, and no longer reports success.**
+  When a key could not be translated (expired key, quota exhausted, network error, DeepL
+  outage, invalid `source_lang`), the empty string was written to the target file as if it
+  were the translation — with `--override` that replaced the existing, correct translation
+  with `""` — and the run still printed "All translations finished." and exited 0. In CI that
+  was a green run that committed empty strings. Failed keys are now left untouched, listed
+  explicitly, and the run exits non-zero. Applies to `translate`, `po` and the local/LLM path
+  alike; `translate_target()` (web UI, MCP) reports them in a new `failures` field.
+- The Settings page offered DeepL's **target** languages in the **source** language field.
+  DeepL does not accept region variants as a source (`EN-US`, `PT-BR`, `ZH-HANS` are targets
+  only), and plain `EN` was missing from the list entirely — so picking from the dropdown
+  produced a config that DeepL rejects with "Value for 'source_lang' not supported". The
+  field now uses DeepL's source-language list, and saving a target-only code warns.
+- Links to `README.md` / `CHANGELOG.md` inside the rendered docs now point at the UI's
+  `/docs` and `/changelog` routes instead of 404ing.
 - `--config` is now accepted **after** the subcommand too (`deepl-i18n translate app
   --config x.json`), not just before it. The intuitive form used to die with an argparse
   "unrecognized arguments" error and exit code 2.
@@ -115,5 +164,6 @@ Initial public release.
 - API key from `DEEPL_API_KEY` env var or a `.env` file.
 - Offline test suite (pytest) and CI on Python 3.10–3.13.
 
+[1.0.0]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...HEAD
 [Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/lancedelgardo/deepl-i18n/releases/tag/v0.1.0

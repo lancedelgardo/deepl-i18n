@@ -17,6 +17,7 @@ import os
 
 import deepl
 
+from . import console
 from .core import (
     ConfigError,
     _backup_if_requested,
@@ -32,7 +33,7 @@ def _polib():
     try:
         import polib
     except ImportError:
-        raise ConfigError("gettext-.po-Unterstuetzung braucht polib: pip install deepl-i18n[po]")
+        raise ConfigError("gettext .po support requires polib: pip install deepl-i18n[po]")
     return polib
 
 
@@ -83,6 +84,7 @@ def translate_po_file(translator, po, path, source_lang, target_lang, settings, 
     glossary_obj, _ = create_glossary_for_lang(translator, target_lang, settings)
     stats = {"billed": 0}
     warnings = []
+    failures = []
     try:
         tmap = translate_missing_batched(
             translator,
@@ -93,6 +95,7 @@ def translate_po_file(translator, po, path, source_lang, target_lang, settings, 
             warnings=warnings,
             glossary=glossary_obj,
             stats=stats,
+            failures=failures,
         )
     finally:
         if glossary_obj is not None:
@@ -101,12 +104,18 @@ def translate_po_file(translator, po, path, source_lang, target_lang, settings, 
             except Exception:
                 pass
 
+    # Gescheiterte Texte fehlen in tmap. Den Eintrag dann NICHT anfassen — ein leerer
+    # msgstr waere schlimmer als der Ist-Zustand (gettext faellt sonst auf die msgid zurueck,
+    # ein leerer msgstr gilt aber als "uebersetzt zu nichts").
     fuzzy_plurals = 0
+    translated = 0
     for e in todo:
         if e.msgid_plural:
+            if e.msgid not in tmap or e.msgid_plural not in tmap:
+                continue
             forms = e.msgstr_plural or {0: "", 1: ""}
-            singular = tmap.get(e.msgid, "")
-            plural = tmap.get(e.msgid_plural, "")
+            singular = tmap[e.msgid]
+            plural = tmap[e.msgid_plural]
             for i in sorted(forms.keys()):
                 e.msgstr_plural[i] = singular if i == 0 else plural
             if len(forms) > 2:  # >2 Formen -> aus 2 Quellen nicht sicher ableitbar
@@ -114,12 +123,20 @@ def translate_po_file(translator, po, path, source_lang, target_lang, settings, 
                     e.flags.append("fuzzy")
                 fuzzy_plurals += 1
         else:
-            e.msgstr = tmap.get(e.msgid, "")
+            if e.msgid not in tmap:
+                continue
+            e.msgstr = tmap[e.msgid]
+        translated += 1
 
     _backup_if_requested(path, backup)
     po.save(path)
     result.update(
-        status="translated", count=len(todo), billed=stats["billed"], warnings=warnings, fuzzy_plurals=fuzzy_plurals
+        status="translated",
+        count=translated,
+        billed=stats["billed"],
+        warnings=warnings,
+        failures=failures,
+        fuzzy_plurals=fuzzy_plurals,
     )
     return result
 
@@ -128,7 +145,7 @@ def run_po(path, settings, source_lang, target_lang=None, override=False, backup
     """CLI-Einstieg: eine .po-Datei oder ein Verzeichnis voller .po-Dateien uebersetzen."""
     polib = _polib()
     if not os.path.exists(path):
-        print(f"FEHLER: Pfad nicht gefunden: {path}")
+        print(f"ERROR: Path not found: {path}")
         return 1
 
     if os.path.isdir(path):
@@ -136,7 +153,7 @@ def run_po(path, settings, source_lang, target_lang=None, override=False, backup
     else:
         files = [path]
     if not files:
-        print("Keine .po-Dateien gefunden.")
+        print("No .po files found.")
         return 0
 
     translator = deepl.Translator(load_api_key())
@@ -144,6 +161,7 @@ def run_po(path, settings, source_lang, target_lang=None, override=False, backup
 
     total_billed = 0
     all_warnings = []
+    all_failures = []
     for f in files:
         po = polib.pofile(f)
         tlang = _infer_target_lang(po, f, target_lang)
@@ -151,21 +169,30 @@ def run_po(path, settings, source_lang, target_lang=None, override=False, backup
 
         name = os.path.basename(f)
         if res["status"] == "unsupported":
-            print(f"  {name} [{tlang}]: von DeepL nicht unterstuetzt — uebersprungen")
+            print(f"  {name} [{tlang}]: not supported by DeepL — skipped")
         elif res["status"] == "nothing":
-            print(f"  {name} [{tlang}]: nichts zu tun")
+            print(f"  {name} [{tlang}]: nothing to do")
         else:
-            note = f", {res['fuzzy_plurals']} Plural-Eintraege als fuzzy markiert" if res["fuzzy_plurals"] else ""
-            print(f"  {name} [{tlang}]: {res['count']} Eintraege uebersetzt{note}")
+            note = f", {res['fuzzy_plurals']} plural entries marked fuzzy" if res["fuzzy_plurals"] else ""
+            failed = res.get("failures") or []
+            fail_note = f", {len(failed)} FAILED (left unchanged)" if failed else ""
+            print(f"  {name} [{tlang}]: {res['count']} entries translated{note}{fail_note}")
             total_billed += res["billed"]
             all_warnings.extend(res["warnings"])
+            all_failures.extend(failed)
 
-    print(f"\nFertig. Diesen Lauf abgerechnet: {total_billed:,} Zeichen.")
+    print(f"\nDone. Billed for this run: {total_billed:,} characters.")
+    if all_failures:
+        console.msg(f"{len(all_failures)} entry/entries FAILED and were left unchanged:", "error")
+        for f in all_failures[:20]:
+            console.msg(f"  - {f}", "warn")
+        if len(all_failures) > 20:
+            console.msg(f"  ... and {len(all_failures) - 20} more", "warn")
     if all_warnings:
-        print(f"{len(all_warnings)} Platzhalter-Warnung(en):")
+        print(f"{len(all_warnings)} placeholder warning(s):")
         for w in all_warnings[:20]:
             print(f"  - {w}")
         if len(all_warnings) > 20:
-            print(f"  ... und {len(all_warnings) - 20} weitere")
+            print(f"  ... and {len(all_warnings) - 20} more")
     print_usage(translator)
-    return 0
+    return 1 if all_failures else 0

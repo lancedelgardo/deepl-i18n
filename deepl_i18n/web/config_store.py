@@ -76,6 +76,48 @@ FALLBACK_LANGUAGES = [
     "ZH",
 ]
 
+# QUELL-Sprachen sind NICHT dieselbe Liste wie die Zielsprachen: DeepL akzeptiert als
+# source_lang keine Regionsvarianten (EN-US, PT-BR, ZH-HANS sind nur Ziele). Wer die
+# Zielliste im Quellfeld anbietet, produziert Configs, die DeepL mit
+# "Value for 'source_lang' not supported" ablehnt.
+FALLBACK_SOURCE_LANGUAGES = [
+    "AR",
+    "BG",
+    "CS",
+    "DA",
+    "DE",
+    "EL",
+    "EN",
+    "ES",
+    "ET",
+    "FI",
+    "FR",
+    "HE",
+    "HU",
+    "ID",
+    "IT",
+    "JA",
+    "KO",
+    "LT",
+    "LV",
+    "NB",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "RU",
+    "SK",
+    "SL",
+    "SV",
+    "TH",
+    "TR",
+    "UK",
+    "VI",
+    "ZH",
+]
+
+SOURCE_CACHE_FILE = "supported_source_languages.json"
+
 
 def config_path(explicit=None):
     """Pfad zur config.json — auch dann, wenn die Datei noch gar nicht existiert."""
@@ -96,11 +138,11 @@ def load_raw(path):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except json.JSONDecodeError as e:
-        return {}, f"config.json enthält ungültiges JSON: {e}"
+        return {}, f"config.json contains invalid JSON: {e}"
     except OSError as e:
-        return {}, f"config.json nicht lesbar: {e}"
+        return {}, f"config.json is not readable: {e}"
     if not isinstance(data, dict):
-        return {}, "config.json muss ein JSON-Objekt sein."
+        return {}, "config.json must be a JSON object."
     return data, None
 
 
@@ -122,10 +164,10 @@ def _atomic_write(path, text):
 
 def _validate_targets(targets):
     if not isinstance(targets, dict):
-        raise ConfigError("'targets' muss ein Objekt sein (Name → {input_path, output_dir}).")
+        raise ConfigError("'targets' must be an object (name → {input_path, output_dir}).")
     for name in targets:
         if not name.strip():
-            raise ConfigError("Ein Target braucht einen Namen.")
+            raise ConfigError("A target needs a name.")
         get_target({"targets": targets}, name)  # prueft input_path/output_dir
 
 
@@ -140,14 +182,14 @@ def target_path_warnings(targets):
         input_path = tgt.get("input_path", "")
         output_dir = tgt.get("output_dir", "")
         if input_path and not os.path.exists(input_path):
-            warnings.append(f"{name}: Master-Datei existiert nicht: {input_path}")
+            warnings.append(f"{name}: master file does not exist: {input_path}")
         if output_dir and not os.path.isdir(output_dir):
-            warnings.append(f"{name}: Output-Verzeichnis existiert nicht: {output_dir}")
+            warnings.append(f"{name}: output directory does not exist: {output_dir}")
         for label, value in (("input_path", input_path), ("output_dir", output_dir)):
             if value and os.path.isabs(value):
                 warnings.append(
-                    f"{name}: {label} ist ein absoluter Pfad — im Docker-Container nicht erreichbar. "
-                    "Relative Pfade innerhalb des Projekts sind portabler."
+                    f"{name}: {label} is an absolute path — unreachable inside the Docker container. "
+                    "Relative paths within the project are more portable."
                 )
     return warnings
 
@@ -161,13 +203,13 @@ def save_config(path, incoming, backup=True):
     Rueckgabe: Liste nicht-blockierender Warnungen.
     """
     if not isinstance(incoming, dict):
-        raise ConfigError("Ungültige Anfrage: erwartet wurde ein JSON-Objekt.")
+        raise ConfigError("Invalid request: expected a JSON object.")
 
     existing, error = load_raw(path)
     if error:
         # Kaputtes JSON: nicht blind ueberschreiben — sonst ist die Datei weg, bevor
         # der Nutzer sie retten konnte. Er muss sie erst von Hand reparieren.
-        raise ConfigError(f"{error} Bitte die Datei erst reparieren — die UI überschreibt sie nicht.")
+        raise ConfigError(f"{error} Please repair the file first — the UI will not overwrite it.")
 
     merged = dict(existing)
     for key in MANAGED_FIELDS:
@@ -186,10 +228,25 @@ def save_config(path, incoming, backup=True):
         try:
             shutil.copy2(path, path + ".bak")
         except OSError as e:
-            raise ConfigError(f"Backup ({path}.bak) fehlgeschlagen — nichts geschrieben: {e}")
+            raise ConfigError(f"Backup ({path}.bak) failed — nothing was written: {e}")
 
     _atomic_write(path, json.dumps(merged, ensure_ascii=False, indent=2) + "\n")
-    return target_path_warnings(merged.get("targets", {}))
+    return source_lang_warnings(merged.get("source_lang")) + target_path_warnings(merged.get("targets", {}))
+
+
+def source_lang_warnings(source_lang):
+    """Warnt vor einer Quellsprache, die DeepL nur als ZIEL kennt (EN-US, PT-BR, ...).
+    Bewusst nur eine Warnung, kein Fehler: die Liste kann veralten, und ein hart
+    blockierendes Feld waere schlimmer als ein Hinweis."""
+    if not isinstance(source_lang, str) or not source_lang.strip():
+        return []
+    code = source_lang.strip().upper()
+    known, _ = known_source_languages()
+    if code in known:
+        return []
+    base = code.split("-")[0]
+    hint = f' Did you mean "{base}"?' if base in known else ""
+    return [f"source_lang '{code}' is not one of DeepL's source languages — a run will fail.{hint}"]
 
 
 # --- API-Key / .env ----------------------------------------------------------
@@ -213,7 +270,7 @@ def key_status():
     from_env = os.environ.get("DEEPL_API_KEY", "").strip()
     from_file = _env_file_key()
     if from_env:
-        source = ".env" if from_env == from_file else "Umgebungsvariable"
+        source = ".env" if from_env == from_file else "environment variable"
         return True, source, mask_key(from_env)
     if from_file:
         return True, ".env", mask_key(from_file)
@@ -242,9 +299,9 @@ def write_api_key(key):
     haelt oft auch LLM_BASE_URL/LLM_MODEL, die duerfen nicht verschwinden."""
     key = (key or "").strip()
     if not key:
-        raise ConfigError("Kein API-Key angegeben.")
+        raise ConfigError("No API key given.")
     if "\n" in key or "\r" in key:
-        raise ConfigError("Der API-Key darf keine Zeilenumbrüche enthalten.")
+        raise ConfigError("The API key must not contain line breaks.")
 
     path = env_path()
     lines = _env_lines(path)
@@ -285,9 +342,30 @@ def known_languages(config):
         except (OSError, json.JSONDecodeError):
             continue
         if isinstance(data, dict) and data:
-            return sorted(data), "DeepL-Sprachliste (Cache)"
+            return sorted(data), "DeepL language list (cached)"
 
-    return list(FALLBACK_LANGUAGES), "Standardliste (noch kein DeepL-Cache)"
+    return list(FALLBACK_LANGUAGES), "Default list (no DeepL cache yet)"
+
+
+def known_source_languages():
+    """(codes, quelle) fuer das QUELLSPRACHEN-Feld — bewusst NICHT known_languages().
+
+    DeepLs Zielliste enthaelt EN-US/EN-GB/PT-BR, aber kein blankes EN; als source_lang
+    sind genau die Varianten ungueltig. Wir holen die echte Quellliste einmal live und
+    cachen sie; ohne Key gilt die eingebaute Liste."""
+    path = os.path.join(os.getcwd(), SOURCE_CACHE_FILE)
+    try:
+        import deepl
+
+        from ..core import load_api_key, load_source_languages
+
+        codes = load_source_languages(deepl.Translator(load_api_key()), path)
+        if codes:
+            return sorted(codes), "DeepL source languages (cached)"
+    except Exception:
+        pass  # kein Key / offline / API-Fehler -> eingebaute Liste, die Seite bleibt nutzbar
+
+    return list(FALLBACK_SOURCE_LANGUAGES), "Built-in list (no DeepL cache yet)"
 
 
 def test_placeholder(pattern, text):
@@ -296,7 +374,7 @@ def test_placeholder(pattern, text):
     try:
         compiled = re.compile(pattern or "")
     except re.error as e:
-        return {"ok": False, "error": f"Ungültiger regulärer Ausdruck: {e}", "matches": []}
+        return {"ok": False, "error": f"Invalid regular expression: {e}", "matches": []}
     matches = list(dict.fromkeys(m.group(0) for m in compiled.finditer(text or "")))
     return {"ok": True, "error": None, "matches": matches}
 

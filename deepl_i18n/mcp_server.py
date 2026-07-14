@@ -36,12 +36,12 @@ def _resolve(target, config):
 
 
 def dry_run_estimate(target: str, lang: str | None = None, config: str | None = None) -> dict:
-    """Schätzt (ohne API-Aufrufe, ohne Dateien zu schreiben), wie viele Keys und
-    Zeichen je Sprache fehlen und ob es ins DeepL-Free-Kontingent passt.
+    """Estimates (without API calls, without writing files) how many keys and
+    characters are missing per language, and whether it fits the DeepL free tier.
 
-    target: Schluessel aus 'targets' in der config.json.
-    lang: optionaler Zielsprachcode (nur diese Sprache schaetzen).
-    config: optionaler Pfad zur config.json (Default: ./config.json).
+    target: key from 'targets' in config.json.
+    lang: optional target language code (estimate this language only).
+    config: optional path to config.json (default: ./config.json).
     """
     try:
         settings, tgt = _resolve(target, config)
@@ -51,12 +51,12 @@ def dry_run_estimate(target: str, lang: str | None = None, config: str | None = 
 
 
 def check_integrity(target: str, lang: str | None = None, config: str | None = None) -> dict:
-    """Prüft die bestehenden Übersetzungen auf Vollständigkeit und Platzhalter-
-    Integrität, ohne zu übersetzen. Gibt {ok, issues} zurück.
+    """Checks the existing translations for completeness and placeholder
+    integrity, without translating. Returns {ok, issues}.
 
-    target: Schluessel aus 'targets' in der config.json.
-    lang: optionaler Zielsprachcode.
-    config: optionaler Pfad zur config.json.
+    target: key from 'targets' in config.json.
+    lang: optional target language code.
+    config: optional path to config.json.
     """
     try:
         settings, tgt = _resolve(target, config)
@@ -67,7 +67,7 @@ def check_integrity(target: str, lang: str | None = None, config: str | None = N
 
 
 def deepl_usage(config: str | None = None) -> dict:
-    """Fragt das DeepL-Kontingent ab (verbraucht/Limit/verbleibend/Prozent)."""
+    """Queries the DeepL quota (used/limit/remaining/percent)."""
     try:
         return get_usage_info()
     except ConfigError as e:
@@ -75,12 +75,12 @@ def deepl_usage(config: str | None = None) -> dict:
 
 
 def translate_missing(target: str, lang: str | None = None, config: str | None = None) -> dict:
-    """Übersetzt die fehlenden Keys eines Targets via DeepL und SCHREIBT die Dateien.
-    Verbraucht DeepL-Kontingent. Gibt {exit_code, log} zurück.
+    """Translates the missing keys of a target via DeepL and WRITES the files.
+    Consumes DeepL quota. Returns {exit_code, log}.
 
-    target: Schluessel aus 'targets' in der config.json.
-    lang: optionaler Zielsprachcode (nur diese Sprache).
-    config: optionaler Pfad zur config.json.
+    target: key from 'targets' in config.json.
+    lang: optional target language code (this language only).
+    config: optional path to config.json.
     """
     try:
         settings, tgt = _resolve(target, config)
@@ -103,7 +103,7 @@ def build_server():
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError:
-        raise SystemExit("Das MCP-SDK fehlt. Installiere es mit: pip install deepl-i18n[mcp]")
+        raise SystemExit("The MCP SDK is missing. Install it with: pip install deepl-i18n[mcp]")
     server = FastMCP("deepl-i18n")
     for tool in _TOOLS:
         server.tool()(tool)

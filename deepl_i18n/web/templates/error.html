@@ -3,11 +3,11 @@
 
 <div class="errbox">
   <div class="eico">!</div>
-  <h3>{{ heading or "Fehler" }}</h3>
+  <h3>{{ heading or "Error" }}</h3>
   <p>{{ message }}</p>
   <div style="display: flex; gap: 10px; justify-content: center">
     <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">← Dashboard</a>
-    <a class="btn" href="{{ url_for('settings') }}">Zu den Einstellungen</a>
+    <a class="btn" href="{{ url_for('settings') }}">Go to settings</a>
   </div>
 </div>
 

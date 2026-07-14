@@ -1,4 +1,4 @@
-"""Lokale Web-UI: Dashboard, Upload-Wizard, Einstellungen, MCP-Seite.
+"""Lokale Web-UI: Dashboard, Upload-Wizard, Einstellungen, MCP-, Doku- und Changelog-Seite.
 
 Startet nur auf 127.0.0.1 (nicht im Netz erreichbar). API-Key und Dateien bleiben lokal.
 Aufruf ueber das CLI: deepl-i18n serve
@@ -16,10 +16,10 @@ from urllib.parse import urlparse
 from flask import Flask, jsonify, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
-from .. import core
+from .. import __version__, core
 from ..core import VALID_FORMALITY, VALID_MODEL_TYPES, ConfigError
 from ..formats import available_formats
-from . import config_store, mcp_status
+from . import config_store, docs, mcp_status
 
 # Upload-Sessions: token -> Verzeichnis mit hochgeladener Quelldatei + Ausgaben
 _SESSIONS = {}
@@ -34,6 +34,8 @@ NAV_GROUP = {
     "upload_estimate": "up",
     "settings": "settings",
     "mcp": "mcp",
+    "docs": "docs",
+    "changelog": "changelog",
 }
 
 FORMALITIES = ["default", *sorted(VALID_FORMALITY)]
@@ -49,10 +51,10 @@ def _settings_for(config_path):
         return None, None, str(e)
 
 
-def _de(n):
-    """Deutsche Tausenderpunkte — die UI ist durchgehend deutsch."""
+def _num(n):
+    """Tausendertrennzeichen (1,234) — die UI ist durchgehend englisch."""
     try:
-        return f"{int(n):,}".replace(",", ".")
+        return f"{int(n):,}"
     except (TypeError, ValueError):
         return n
 
@@ -61,7 +63,7 @@ def create_app(config_path=None):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # 8 MB Upload-Limit
     app.config["DEEPL_I18N_CONFIG"] = config_path
-    app.jinja_env.filters["de"] = _de
+    app.jinja_env.filters["num"] = _num
 
     def _cfg():
         return app.config["DEEPL_I18N_CONFIG"]
@@ -108,7 +110,7 @@ def create_app(config_path=None):
             return None
         origin = request.headers.get("Origin")
         if origin and urlparse(origin).netloc != request.host:
-            return jsonify({"ok": False, "error": "Cross-Origin-Anfrage abgelehnt."}), 403
+            return jsonify({"ok": False, "error": "Cross-origin request rejected."}), 403
         return None
 
     # --- Dashboard ---------------------------------------------------------
@@ -183,7 +185,7 @@ def create_app(config_path=None):
     def upload_estimate():
         f = request.files.get("file")
         if not f or not f.filename:
-            return _error("Keine Datei hochgeladen.")
+            return _error("No file uploaded.")
         # secure_filename entschaerft Pfad-Traversal (../, absolute Pfade, Separatoren).
         filename = secure_filename(f.filename) or "upload"
         token = secrets.token_hex(8)
@@ -206,7 +208,7 @@ def create_app(config_path=None):
         token = request.form.get("token", "")
         sess = _SESSIONS.get(token)
         if not isinstance(sess, dict):
-            return _error("Sitzung abgelaufen — bitte die Datei erneut hochladen.")
+            return _error("Session expired — please upload the file again.")
         # Key nur an DIESEN Aufruf reichen — nicht global in os.environ setzen,
         # sonst wuerde er in andere Requests/Sessions lecken.
         api_key = request.form.get("api_key", "").strip()
@@ -227,7 +229,7 @@ def create_app(config_path=None):
     def download(token):
         sess = _SESSIONS.get(token)
         if not isinstance(sess, dict):
-            return _error("Sitzung abgelaufen.")
+            return _error("Session expired.")
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for fname in os.listdir(sess["dir"]):
@@ -243,6 +245,8 @@ def create_app(config_path=None):
         path = config_store.config_path(_cfg())
         config, config_error = config_store.load_raw(path)
         languages, languages_source = config_store.known_languages(config)
+        # Quellsprachen sind eine EIGENE Liste — die Zielliste kennt kein blankes "EN".
+        source_languages, source_languages_source = config_store.known_source_languages()
         key_found, key_source, key_masked = config_store.key_status()
         glossary_path, glossary_entries, glossary_error = config_store.glossary_info(config)
 
@@ -270,6 +274,8 @@ def create_app(config_path=None):
             config_error=config_error,
             languages=languages,
             languages_source=languages_source,
+            source_languages=source_languages,
+            source_languages_source=source_languages_source,
             formalities=FORMALITIES,
             model_types=sorted(VALID_MODEL_TYPES),
             formats=available_formats(),
@@ -289,7 +295,7 @@ def create_app(config_path=None):
         except ConfigError as e:
             return jsonify({"ok": False, "error": str(e)})
         except OSError as e:
-            return jsonify({"ok": False, "error": f"Schreiben fehlgeschlagen: {e}"})
+            return jsonify({"ok": False, "error": f"Write failed: {e}"})
         return jsonify({"ok": True, "warnings": warnings})
 
     @app.post("/api/apikey")
@@ -300,7 +306,7 @@ def create_app(config_path=None):
         except ConfigError as e:
             return jsonify({"ok": False, "error": str(e)})
         except OSError as e:
-            return jsonify({"ok": False, "error": f"Schreiben der .env fehlgeschlagen: {e}"})
+            return jsonify({"ok": False, "error": f"Writing the .env failed: {e}"})
         return jsonify({"ok": True})
 
     @app.post("/api/usage")
@@ -310,9 +316,9 @@ def create_app(config_path=None):
         except ConfigError as e:
             return jsonify({"ok": False, "error": str(e)})
         except Exception as e:
-            return jsonify({"ok": False, "error": f"DeepL-Abfrage fehlgeschlagen: {e}"})
+            return jsonify({"ok": False, "error": f"DeepL request failed: {e}"})
         if not info.get("valid"):
-            return jsonify({"ok": False, "error": "DeepL liefert keinen Zeichenverbrauch für diesen Key."})
+            return jsonify({"ok": False, "error": "DeepL reports no character usage for this key."})
         return jsonify({"ok": True, **info})
 
     @app.post("/api/placeholder-test")
@@ -328,6 +334,25 @@ def create_app(config_path=None):
     @app.post("/api/mcp/selftest")
     def api_mcp_selftest():
         return jsonify(mcp_status.selftest())
+
+    # --- Doku / Changelog ---------------------------------------------------
+    def _markdown_page(page, template, filename, metadata_fallback=False, **kwargs):
+        text, source, error = docs.load_markdown(filename, allow_metadata_fallback=metadata_fallback)
+        if error:
+            return _page(page, template, html="", toc="", source=None, warning=None, error=error, **kwargs)
+        html, toc, warning = docs.render(text)
+        return _page(page, template, html=html, toc=toc, source=source, warning=warning, error=None, **kwargs)
+
+    # endpoint="docs" explizit: die Funktion darf nicht `docs` heissen, das ist das Modul.
+    @app.get("/docs", endpoint="docs")
+    def docs_page():
+        # README als Metadata-Fallback: im Wheel liegt die Datei nicht mehr daneben,
+        # ihr Text aber als Long-Description in den Paket-Metadaten.
+        return _markdown_page("docs", "docs.html", "README.md", metadata_fallback=True)
+
+    @app.get("/changelog")
+    def changelog():
+        return _markdown_page("changelog", "changelog.html", "CHANGELOG.md", version=__version__)
 
     return app
 
@@ -362,13 +387,13 @@ def serve(host="127.0.0.1", port=8765, config_path=None, open_browser=True):
     app = create_app(config_path)
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(
-            f"WARNUNG: Die Web-UI bindet auf {host} und ist damit ueber das Netzwerk erreichbar.\n"
-            "         Sie hat KEINE Authentifizierung, kann Dateien lesen UND schreiben\n"
-            "         (config.json, .env, Uebersetzungen) und DeepL-Kontingent verbrauchen.\n"
-            "         Nur in vertrauenswuerdigen Netzen bzw. hinter einem Reverse-Proxy einsetzen."
+            f"WARNING: The web UI binds to {host} and is therefore reachable over the network.\n"
+            "         It has NO authentication, can read AND write files\n"
+            "         (config.json, .env, translations) and can spend DeepL quota.\n"
+            "         Only use it on trusted networks or behind a reverse proxy."
         )
     url = f"http://{host}:{port}/"
-    print(f"deepl-i18n Web-UI: {url}  (Strg+C zum Beenden)")
+    print(f"deepl-i18n web UI: {url}  (Ctrl+C to stop)")
     if open_browser:
         import threading
         import webbrowser

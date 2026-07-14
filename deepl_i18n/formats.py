@@ -35,7 +35,7 @@ class JsonFormat(Format):
             try:
                 return json.load(f)
             except json.JSONDecodeError as e:
-                raise ConfigError(f"Ungueltiges JSON ({path}): {e}")
+                raise ConfigError(f"Invalid JSON ({path}): {e}")
 
     def dump(self, data, path, lang=None):
         with open(path, "w", encoding="utf-8") as f:
@@ -69,8 +69,7 @@ class YamlFormat(Format):
             from ruamel.yaml import YAML
         except ImportError:
             raise ConfigError(
-                "YAML-Unterstuetzung fehlt. Installiere sie mit: "
-                "pip install deepl-i18n[yaml]  (bzw. pip install ruamel.yaml)"
+                "YAML support is missing. Install it with: pip install deepl-i18n[yaml]  (or pip install ruamel.yaml)"
             )
         yaml = YAML()  # Default = Round-Trip (erhaelt Kommentare)
         yaml.preserve_quotes = True
@@ -83,11 +82,11 @@ class YamlFormat(Format):
             try:
                 data = yaml.load(f)
             except Exception as e:
-                raise ConfigError(f"Ungueltiges YAML ({path}): {e}")
+                raise ConfigError(f"Invalid YAML ({path}): {e}")
         if data is None:
             return {}
         if not isinstance(data, dict):
-            raise ConfigError(f"YAML-Datei ist kein Mapping (Key->Wert): {path}")
+            raise ConfigError(f"YAML file is not a mapping (key->value): {path}")
         return data
 
     def dump(self, data, path, lang=None):
@@ -296,7 +295,7 @@ class ArbFormat(Format):
             try:
                 data = json.load(f)
             except json.JSONDecodeError as e:
-                raise ConfigError(f"Ungueltiges ARB/JSON ({path}): {e}")
+                raise ConfigError(f"Invalid ARB/JSON ({path}): {e}")
         # Nur uebersetzbare Keys (kein @@locale, keine @key-Metadaten)
         return {k: v for k, v in data.items() if not k.startswith("@")}
 
@@ -413,11 +412,11 @@ class AndroidXmlFormat(Format):
         # DTD/Entity-Deklarationen ablehnen -> schuetzt vor Entity-Expansion-DoS
         # ("billion laughs"). Android strings.xml braucht keine DTD.
         if "<!DOCTYPE" in text or "<!ENTITY" in text:
-            raise ConfigError(f"XML mit DTD/Entities wird aus Sicherheitsgruenden abgelehnt: {path}")
+            raise ConfigError(f"XML with DTD/entities is rejected for security reasons: {path}")
         try:
             root = ET.fromstring(text)
         except ET.ParseError as e:
-            raise ConfigError(f"Ungueltiges XML ({path}): {e}")
+            raise ConfigError(f"Invalid XML ({path}): {e}")
         result = {}
         for el in root.findall("string"):
             name = el.get("name")
@@ -499,7 +498,7 @@ def get_format_by_name(name):
     name = name.lower().lstrip(".")
     fmt = _BY_NAME.get(name) or _BY_EXT.get(name)
     if not fmt:
-        raise ConfigError(f"Unbekanntes Format: {name}. Verfuegbar: {', '.join(available_formats())}")
+        raise ConfigError(f"Unknown format: {name}. Available: {', '.join(available_formats())}")
     return fmt
 
 
@@ -513,7 +512,6 @@ def detect(path, override=None):
     fmt = _BY_EXT.get(ext)
     if not fmt:
         raise ConfigError(
-            f"Format fuer '.{ext}' unbekannt. Nutze --file-format oder eine "
-            f"unterstuetzte Endung ({', '.join(sorted(_BY_EXT))})."
+            f"Unknown format for '.{ext}'. Use --file-format or a supported extension ({', '.join(sorted(_BY_EXT))})."
         )
     return fmt, ext

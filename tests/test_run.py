@@ -88,3 +88,70 @@ def test_translate_target_structured(tmp_path, monkeypatch):
     # Datei wurde geschrieben
     written = json.loads((tmp_path / "fr.json").read_text(encoding="utf-8"))
     assert written == {"a": "Hi {{n}}", "b": "Bye"}
+
+
+# --- Fehlerpfad: die API antwortet gar nicht mehr --------------------------------
+# Regression: Frueher wurde ein gescheiterter Key als LEERER STRING in die Zieldatei
+# geschrieben, und run() meldete "All translations finished." mit Exit 0. Ein
+# abgelaufener Key / aufgebrauchtes Kontingent / DeepL-Ausfall hat damit die
+# vorhandenen, korrekten Uebersetzungen mit "" ueberschrieben — und CI blieb gruen.
+
+
+class BrokenTranslator(FakeTranslator):
+    """Jeder Uebersetzungs-Request scheitert — wie ein ungueltiger source_lang,
+    ein abgelaufener Key oder ein DeepL-Ausfall."""
+
+    def translate_text(self, text, **kwargs):
+        raise RuntimeError("Bad request. Reason: Value for 'source_lang' not supported.")
+
+
+def _setup_broken(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(core.deepl, "Translator", BrokenTranslator)
+    monkeypatch.setattr(core.time, "sleep", lambda s: None)  # Retry-Wartezeit ueberspringen
+
+
+def test_failed_keys_do_not_overwrite_existing_translations(tmp_path, monkeypatch):
+    _setup_broken(tmp_path, monkeypatch)
+    # fr.json ist bereits korrekt uebersetzt; --override wuerde sie neu uebersetzen
+    (tmp_path / "fr.json").write_text(json.dumps({"a": "Salut {{n}}", "b": "Au revoir"}), encoding="utf-8")
+
+    s = build_settings({"source_lang": "DE", "output_languages": ["FR"]})
+    rc = core.run(str(tmp_path / "en.json"), str(tmp_path), s, lang_filter="FR", override=True)
+
+    fr = json.loads((tmp_path / "fr.json").read_text(encoding="utf-8"))
+    assert fr == {"a": "Salut {{n}}", "b": "Au revoir"}, "gescheiterte Keys duerfen nichts ueberschreiben"
+    assert rc != 0, "ein Lauf, in dem jeder Key scheitert, darf nicht mit 0 enden"
+
+
+def test_failed_keys_are_not_written_as_empty_strings(tmp_path, monkeypatch):
+    _setup_broken(tmp_path, monkeypatch)
+    # Noch keine fr.json -> die Keys bleiben leer, duerfen aber nicht als "uebersetzt" gelten
+    s = build_settings({"source_lang": "DE", "output_languages": ["FR"]})
+    rc = core.run(str(tmp_path / "en.json"), str(tmp_path), s, lang_filter="FR")
+
+    assert rc != 0
+    fr = json.loads((tmp_path / "fr.json").read_text(encoding="utf-8"))
+    assert fr == {"a": "", "b": ""}
+    # ... und `check` muss sie als fehlend melden, nicht als fertig durchwinken
+    assert core.check_translations(str(tmp_path / "en.json"), str(tmp_path), s, lang_filter="FR")
+
+
+def test_parallel_run_also_fails_loudly(tmp_path, monkeypatch):
+    _setup_broken(tmp_path, monkeypatch)
+    s = build_settings({"source_lang": "DE", "output_languages": ["FR", "ES"]})
+    rc = core.run(str(tmp_path / "en.json"), str(tmp_path), s, parallel=4)
+    assert rc != 0
+
+
+def test_translate_target_reports_failures(tmp_path, monkeypatch):
+    _setup_broken(tmp_path, monkeypatch)
+    s = build_settings({"source_lang": "DE", "output_languages": ["FR"]})
+    res = core.translate_target(str(tmp_path / "en.json"), str(tmp_path), s)
+
+    assert res["total_failures"] == 2
+    fr = res["languages"][0]
+    assert fr["failures"] and len(fr["failures"]) == 2
+    # Gescheiterte Keys duerfen NICHT als leere Uebersetzung in der UI-Diff auftauchen
+    assert fr["translated"] == []
+    assert fr["count"] == 0

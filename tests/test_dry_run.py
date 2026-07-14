@@ -23,8 +23,8 @@ def test_dry_run_needs_no_api_key(tmp_path, monkeypatch, capsys):
 
     assert rc == 0
     assert "DRY RUN" in out
-    assert "Fehlende Keys:   2" in out  # b, c fehlen in de.json
-    assert "Passt ins Free-Abo" in out
+    assert "Missing keys:     2" in out  # b, c fehlen in de.json
+    assert "Fits the free tier" in out
 
 
 def test_dry_run_override_counts_all_keys(tmp_path, monkeypatch, capsys):
@@ -35,9 +35,9 @@ def test_dry_run_override_counts_all_keys(tmp_path, monkeypatch, capsys):
 
     # ohne override: nichts zu tun
     rc = run(str(tmp_path / "en.json"), str(tmp_path), settings, dry_run=True)
-    assert "Fehlende Keys:   0" in capsys.readouterr().out
+    assert "Missing keys:     0" in capsys.readouterr().out
     assert rc == 0
 
     # mit override: alle 2 Keys
     run(str(tmp_path / "en.json"), str(tmp_path), settings, dry_run=True, override=True)
-    assert "Fehlende Keys:   2" in capsys.readouterr().out
+    assert "Missing keys:     2" in capsys.readouterr().out

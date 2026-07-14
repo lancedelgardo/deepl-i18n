@@ -5,17 +5,17 @@
   <div class="notice ok" style="margin-bottom: 22px">
     <div class="ico">✓</div>
     <div>
-      <div class="nt">DeepL API-Key gefunden</div>
-      <div class="nm">Vorschau &amp; Check laufen auch ohne Key — Übersetzen braucht einen.</div>
+      <div class="nt">DeepL API key found</div>
+      <div class="nm">Preview &amp; check work without a key — translating needs one.</div>
     </div>
   </div>
 {% else %}
   <div class="notice warn" style="margin-bottom: 22px">
     <div class="ico">!</div>
     <div>
-      <div class="nt">Kein DeepL API-Key</div>
-      <div class="nm">Vorschau &amp; Check gehen ohne Key. Zum Übersetzen einen Key in den
-        <a href="{{ url_for('settings') }}">Einstellungen</a> hinterlegen (landet in der <code>.env</code>).</div>
+      <div class="nt">No DeepL API key</div>
+      <div class="nm">Preview &amp; check work without a key. To translate, add a key in
+        <a href="{{ url_for('settings') }}">Settings</a> (it is stored in <code>.env</code>).</div>
     </div>
   </div>
 {% endif %}
@@ -23,15 +23,15 @@
 {% if config_error %}
   <div class="errbox">
     <div class="eico">!</div>
-    <h3>Keine Config geladen</h3>
+    <h3>No config loaded</h3>
     <p>{{ config_error }}</p>
     <div style="display: flex; gap: 10px; justify-content: center">
-      <a class="btn btn-ghost" href="{{ url_for('settings') }}">Config anlegen</a>
-      <a class="btn" href="{{ url_for('upload') }}">Zum Upload-Wizard</a>
+      <a class="btn btn-ghost" href="{{ url_for('settings') }}">Create a config</a>
+      <a class="btn" href="{{ url_for('upload') }}">Go to the upload wizard</a>
     </div>
   </div>
 {% else %}
-  <h3 class="sec-h">Konfigurierte Ziele · config.json</h3>
+  <h3 class="sec-h">Configured targets · config.json</h3>
   <div class="stack">
     {% for t in targets %}
       <div class="card">
@@ -41,26 +41,26 @@
             <div class="tpath">{{ t.input_path }} → {{ t.output_dir }}</div>
           </div>
           {% if t.key_count is none %}
-            <span class="badge badge-err"><span class="d"></span>Master nicht lesbar</span>
+            <span class="badge badge-err"><span class="d"></span>Master file not readable</span>
           {% else %}
-            <span class="badge badge-muted">{{ t.key_count|de }} Keys</span>
+            <span class="badge badge-muted">{{ t.key_count|num }} keys</span>
           {% endif %}
         </div>
 
         <div class="tactions">
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('estimate', target=t.name) }}">Vorschau · Kosten</a>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('estimate', target=t.name) }}">Preview · Cost</a>
           <a class="btn btn-ghost btn-sm" href="{{ url_for('check', target=t.name) }}">Check</a>
         </div>
 
         <form class="trans-row js-busy" method="post" action="{{ url_for('translate') }}">
           <input type="hidden" name="target" value="{{ t.name }}">
-          <select class="select sm" name="lang" aria-label="Sprache">
-            <option value="">alle Sprachen</option>
+          <select class="select sm" name="lang" aria-label="Language">
+            <option value="">all languages</option>
             {% for l in langs %}<option>{{ l }}</option>{% endfor %}
           </select>
           <label class="check"><input type="checkbox" name="override"> override</label>
           <label class="check"><input type="checkbox" name="backup"> backup</label>
-          <button class="btn btn-sm" type="submit" data-busy-label="Übersetzt …">Übersetzen →</button>
+          <button class="btn btn-sm" type="submit" data-busy-label="Translating …">Translate →</button>
         </form>
       </div>
     {% endfor %}

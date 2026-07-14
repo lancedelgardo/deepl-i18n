@@ -64,7 +64,7 @@ def _target_completer(prefix, parsed_args, **kwargs):
 
 
 def _add_target_arg(sub):
-    arg = sub.add_argument("target", help="Target-Schluessel aus 'targets' in der config.json")
+    arg = sub.add_argument("target", help="Target key from 'targets' in config.json")
     arg.completer = _target_completer  # wird ohne argcomplete ignoriert
     return arg
 
@@ -74,7 +74,7 @@ def _add_format_arg(sub):
         "--file-format",
         metavar="FMT",
         default=None,
-        help="Dateiformat erzwingen: json|yaml|properties|strings (sonst per Endung)",
+        help="Force file format: json|yaml|properties|strings (otherwise by extension)",
     )
 
 
@@ -90,7 +90,7 @@ def _global_parser():
         "--config",
         metavar="PATH",
         default=argparse.SUPPRESS,
-        help="Pfad zur config.json (Default: ./config.json)",
+        help="Path to config.json (default: ./config.json)",
     )
     return parent
 
@@ -99,119 +99,117 @@ def build_parser():
     globals_parent = _global_parser()
     parser = argparse.ArgumentParser(
         prog="deepl-i18n",
-        description="DeepL-first Uebersetzung von JSON-Lokalisierungsdateien.",
+        description="DeepL-first translation of JSON localization files.",
     )
     parser.add_argument("--version", action="version", version=f"deepl-i18n {__version__}")
-    parser.add_argument("--config", metavar="PATH", default=None, help="Pfad zur config.json (Default: ./config.json)")
+    parser.add_argument("--config", metavar="PATH", default=None, help="Path to config.json (default: ./config.json)")
 
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_cmd(name, **kwargs):
         return sub.add_parser(name, parents=[globals_parent], **kwargs)
 
-    p_tr = add_cmd("translate", help="Fehlende Keys via DeepL uebersetzen")
+    p_tr = add_cmd("translate", help="Translate missing keys via DeepL")
     _add_target_arg(p_tr)
-    p_tr.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
-    p_tr.add_argument("--dry-run", action="store_true", help="Nur anzeigen, nichts schreiben/anfragen")
-    p_tr.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
+    p_tr.add_argument("--lang", metavar="CODE", default=None, help="Only this target language")
+    p_tr.add_argument("--dry-run", action="store_true", help="Only show, write/request nothing")
+    p_tr.add_argument("--glossary", metavar="PATH", default=None, help="Glossary file (overrides config)")
     p_tr.add_argument(
         "--model-type",
         metavar="TYPE",
         default=None,
-        help="DeepL-Modell: quality_optimized|latency_optimized|prefer_quality_optimized",
+        help="DeepL model: quality_optimized|latency_optimized|prefer_quality_optimized",
     )
-    p_tr.add_argument("--override", action="store_true", help="Vorhandene Uebersetzungen neu uebersetzen")
-    p_tr.add_argument("--backup", action="store_true", help="Vor dem Ueberschreiben .bak anlegen")
+    p_tr.add_argument("--override", action="store_true", help="Re-translate existing translations")
+    p_tr.add_argument("--backup", action="store_true", help="Create a .bak before overwriting")
     p_tr.add_argument(
         "--parallel",
         type=int,
         default=1,
         metavar="N",
-        help="N Zielsprachen gleichzeitig uebersetzen (Default 1)",
+        help="Translate N target languages at once (default 1)",
     )
-    p_tr.add_argument("--json", action="store_true", help="Ergebnis als JSON ausgeben (fuer Skripte/CI)")
+    p_tr.add_argument("--json", action="store_true", help="Print result as JSON (for scripts/CI)")
     _add_format_arg(p_tr)
 
-    p_ck = add_cmd("check", help="Vollstaendigkeit + Platzhalter pruefen (Exit!=0 bei Problemen)")
+    p_ck = add_cmd("check", help="Check completeness + placeholders (exit!=0 on problems)")
     _add_target_arg(p_ck)
-    p_ck.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
-    p_ck.add_argument("--json", action="store_true", help="Ergebnis als JSON ausgeben")
+    p_ck.add_argument("--lang", metavar="CODE", default=None, help="Only this target language")
+    p_ck.add_argument("--json", action="store_true", help="Print result as JSON")
     _add_format_arg(p_ck)
 
-    add_cmd("usage", help="DeepL-Kontingent anzeigen")
+    add_cmd("usage", help="Show DeepL quota")
 
-    p_srv = add_cmd("serve", help="Lokale Web-UI starten (Dashboard + Upload-Wizard)")
-    p_srv.add_argument("--port", type=int, default=8765, help="Port (Default 8765)")
-    p_srv.add_argument("--host", default="127.0.0.1", help="Host (Default 127.0.0.1 — nur lokal)")
-    p_srv.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch oeffnen")
+    p_srv = add_cmd("serve", help="Start the local web UI (dashboard + upload wizard)")
+    p_srv.add_argument("--port", type=int, default=8765, help="Port (default 8765)")
+    p_srv.add_argument("--host", default="127.0.0.1", help="Host (default 127.0.0.1 — local only)")
+    p_srv.add_argument("--no-browser", action="store_true", help="Do not open the browser automatically")
 
-    p_po = add_cmd("po", help="gettext .po/.pot uebersetzen (fuellt leere msgstr via DeepL)")
-    p_po.add_argument("path", help=".po-Datei oder Verzeichnis mit .po-Dateien")
-    p_po.add_argument("--source-lang", default=None, help="Sprache der msgid (Default: config source_lang oder EN)")
-    p_po.add_argument("--target-lang", default=None, help="Zielsprache (Default: aus .po-Header 'Language'/Dateiname)")
-    p_po.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
-    p_po.add_argument("--override", action="store_true", help="Auch vorhandene msgstr neu uebersetzen")
-    p_po.add_argument("--backup", action="store_true", help="Vor dem Ueberschreiben .bak anlegen")
+    p_po = add_cmd("po", help="Translate gettext .po/.pot (fills empty msgstr via DeepL)")
+    p_po.add_argument("path", help=".po file or directory containing .po files")
+    p_po.add_argument("--source-lang", default=None, help="Language of the msgid (default: config source_lang or EN)")
+    p_po.add_argument(
+        "--target-lang", default=None, help="Target language (default: from .po header 'Language'/filename)"
+    )
+    p_po.add_argument("--glossary", metavar="PATH", default=None, help="Glossary file (overrides config)")
+    p_po.add_argument("--override", action="store_true", help="Also re-translate existing msgstr")
+    p_po.add_argument("--backup", action="store_true", help="Create a .bak before overwriting")
 
     p_lo = add_cmd(
         "local",
         aliases=["llm"],
-        help="Fehlende Keys via OpenAI-kompatiblem LLM (lokal oder hosted) uebersetzen",
+        help="Translate missing keys via an OpenAI-compatible LLM (local or hosted)",
     )
     _add_target_arg(p_lo)
-    p_lo.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
-    p_lo.add_argument("--model", metavar="NAME", default=None, help="Modellname")
+    p_lo.add_argument("--lang", metavar="CODE", default=None, help="Only this target language")
+    p_lo.add_argument("--model", metavar="NAME", default=None, help="Model name")
     p_lo.add_argument(
         "--base-url",
         metavar="URL",
         default=None,
-        help="OpenAI-kompatibler Endpoint (Default: LM Studio localhost; env LLM_BASE_URL)",
+        help="OpenAI-compatible endpoint (default: LM Studio localhost; env LLM_BASE_URL)",
     )
     p_lo.add_argument(
-        "--api-key", metavar="KEY", default=None, help="API-Key fuer hosted Provider (OpenAI/Groq/...; env LLM_API_KEY)"
+        "--api-key", metavar="KEY", default=None, help="API key for hosted providers (OpenAI/Groq/...; env LLM_API_KEY)"
     )
-    p_lo.add_argument("--single", action="store_true", help="Key-fuer-Key statt Batch")
-    p_lo.add_argument("--chunk-size", type=int, default=None, metavar="N", help="Keys pro Batch-Request")
-    p_lo.add_argument("--dry-run", action="store_true", help="Nur anzeigen, nichts schreiben/anfragen")
-    p_lo.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
-    p_lo.add_argument("--override", action="store_true", help="Vorhandene Uebersetzungen neu uebersetzen")
-    p_lo.add_argument("--backup", action="store_true", help="Vor dem Ueberschreiben .bak anlegen")
+    p_lo.add_argument("--single", action="store_true", help="Key by key instead of batch")
+    p_lo.add_argument("--chunk-size", type=int, default=None, metavar="N", help="Keys per batch request")
+    p_lo.add_argument("--dry-run", action="store_true", help="Only show, write/request nothing")
+    p_lo.add_argument("--glossary", metavar="PATH", default=None, help="Glossary file (overrides config)")
+    p_lo.add_argument("--override", action="store_true", help="Re-translate existing translations")
+    p_lo.add_argument("--backup", action="store_true", help="Create a .bak before overwriting")
     _add_format_arg(p_lo)
 
-    p_wa = add_cmd("watch", help="Quelldatei beobachten und bei Aenderung via DeepL uebersetzen")
+    p_wa = add_cmd("watch", help="Watch the source file and translate via DeepL on change")
     _add_target_arg(p_wa)
-    p_wa.add_argument("--lang", metavar="CODE", default=None, help="Nur diese Zielsprache")
-    p_wa.add_argument(
-        "--interval", type=float, default=2.0, metavar="SEC", help="Poll-Intervall in Sekunden (Default 2)"
-    )
-    p_wa.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
-    p_wa.add_argument("--override", action="store_true", help="Vorhandene Uebersetzungen neu uebersetzen")
-    p_wa.add_argument("--backup", action="store_true", help="Vor dem Ueberschreiben .bak anlegen")
-    p_wa.add_argument(
-        "--auto-commit", action="store_true", help="Nach jeder Uebersetzung git commit der Ausgabedateien"
-    )
+    p_wa.add_argument("--lang", metavar="CODE", default=None, help="Only this target language")
+    p_wa.add_argument("--interval", type=float, default=2.0, metavar="SEC", help="Poll interval in seconds (default 2)")
+    p_wa.add_argument("--glossary", metavar="PATH", default=None, help="Glossary file (overrides config)")
+    p_wa.add_argument("--override", action="store_true", help="Re-translate existing translations")
+    p_wa.add_argument("--backup", action="store_true", help="Create a .bak before overwriting")
+    p_wa.add_argument("--auto-commit", action="store_true", help="git commit the output files after every translation")
     _add_format_arg(p_wa)
 
-    p_cmp = add_cmd("compare", help="LLM vs. DeepL vergleichen (nur Anzeige)")
+    p_cmp = add_cmd("compare", help="Compare LLM vs. DeepL (display only)")
     _add_target_arg(p_cmp)
-    p_cmp.add_argument("--lang", metavar="CODE", required=True, help="Zielsprache")
-    p_cmp.add_argument("--model", metavar="NAME", default=None, help="Modellname")
-    p_cmp.add_argument("--base-url", metavar="URL", default=None, help="OpenAI-kompatibler Endpoint")
-    p_cmp.add_argument("--api-key", metavar="KEY", default=None, help="API-Key fuer hosted Provider")
-    p_cmp.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
+    p_cmp.add_argument("--lang", metavar="CODE", required=True, help="Target language")
+    p_cmp.add_argument("--model", metavar="NAME", default=None, help="Model name")
+    p_cmp.add_argument("--base-url", metavar="URL", default=None, help="OpenAI-compatible endpoint")
+    p_cmp.add_argument("--api-key", metavar="KEY", default=None, help="API key for hosted providers")
+    p_cmp.add_argument("--glossary", metavar="PATH", default=None, help="Glossary file (overrides config)")
     _add_format_arg(p_cmp)
 
-    p_gl = add_cmd("glossary", help="DeepL-Glossare verwalten / Glossar-Datei pruefen")
+    p_gl = add_cmd("glossary", help="Manage DeepL glossaries / validate the glossary file")
     gsub = p_gl.add_subparsers(dest="glossary_command", required=True)
-    gsub.add_parser("list", help="Auf DeepL gespeicherte Glossare auflisten")
-    p_gdel = gsub.add_parser("delete", help="Glossar(e) auf DeepL loeschen")
-    p_gdel.add_argument("id", nargs="?", default=None, help="Glossar-ID")
-    p_gdel.add_argument("--all", action="store_true", help="ALLE Glossare loeschen")
+    gsub.add_parser("list", help="List glossaries stored at DeepL")
+    p_gdel = gsub.add_parser("delete", help="Delete glossary/glossaries at DeepL")
+    p_gdel.add_argument("id", nargs="?", default=None, help="Glossary ID")
+    p_gdel.add_argument("--all", action="store_true", help="Delete ALL glossaries")
     p_gck = gsub.add_parser(
-        "check", parents=[globals_parent], help="Glossar-Datei validieren + Eintraege je Sprache zeigen"
+        "check", parents=[globals_parent], help="Validate the glossary file + show entries per language"
     )
     _add_target_arg(p_gck)
-    p_gck.add_argument("--glossary", metavar="PATH", default=None, help="Glossar-Datei (ueberschreibt config)")
+    p_gck.add_argument("--glossary", metavar="PATH", default=None, help="Glossary file (overrides config)")
 
     return parser
 
@@ -258,9 +256,9 @@ def _cmd_check(args):
         print(json.dumps({"ok": not issues, "issues": issues}, ensure_ascii=False, indent=2))
         return 0 if not issues else 1
     if not issues:
-        console.msg("OK — keine Probleme gefunden.", "success")
+        console.msg("OK — no problems found.", "success")
         return 0
-    console.msg(f"{len(issues)} Problem(e) gefunden:", "error")
+    console.msg(f"{len(issues)} problem(s) found:", "error")
     for issue in issues:
         console.msg(f"  - {issue}", "error")
     return 1
@@ -319,13 +317,13 @@ def _git_commit(output_dir, message):
         subprocess.run(["git", "add", output_dir], check=True, capture_output=True)
         result = subprocess.run(["git", "commit", "-m", message], capture_output=True, text=True)
         if result.returncode == 0:
-            print("  Auto-Commit erstellt.")
+            print("  Auto-commit created.")
         elif "nothing to commit" in (result.stdout + result.stderr):
             pass  # keine Aenderungen
         else:
-            print(f"  Auto-Commit uebersprungen: {result.stderr.strip() or result.stdout.strip()}")
+            print(f"  Auto-commit skipped: {result.stderr.strip() or result.stdout.strip()}")
     except (OSError, subprocess.CalledProcessError) as e:
-        print(f"  Auto-Commit nicht moeglich (Git?): {e}")
+        print(f"  Auto-commit not possible (Git?): {e}")
 
 
 def _cmd_watch(args):
@@ -335,7 +333,7 @@ def _cmd_watch(args):
     _, settings, target = _load(args)
     lang = args.lang.upper() if args.lang else None
     input_path = target["input_path"]
-    print(f"Beobachte {input_path} (Intervall {args.interval}s). Strg+C zum Beenden.")
+    print(f"Watching {input_path} (interval {args.interval}s). Ctrl+C to stop.")
     last_mtime = None
     try:
         while True:
@@ -345,7 +343,7 @@ def _cmd_watch(args):
                 mtime = None
             if mtime is not None and mtime != last_mtime:
                 if last_mtime is not None:
-                    print(f"\n--- Aenderung erkannt: {input_path} ---")
+                    print(f"\n--- Change detected: {input_path} ---")
                 last_mtime = mtime
                 code = run(
                     target["input_path"],
@@ -358,10 +356,10 @@ def _cmd_watch(args):
                 )
                 if args.auto_commit and code == 0:
                     _git_commit(target["output_dir"], "chore(i18n): update translations")
-                print("\nBeobachte weiter... (Strg+C zum Beenden)")
+                print("\nStill watching... (Ctrl+C to stop)")
             time.sleep(args.interval)
     except KeyboardInterrupt:
-        print("\nBeendet.")
+        print("\nStopped.")
         return 0
 
 
@@ -375,21 +373,21 @@ def _cmd_po(args):
         try:
             config = load_config(args.config)
         except ConfigError as e:
-            print(f"FEHLER: {e}")
+            print(f"ERROR: {e}")
             return 1
     if args.glossary:
         config["glossary"] = args.glossary
     try:
         settings = build_settings(config)
     except ConfigError as e:
-        print(f"FEHLER: {e}")
+        print(f"ERROR: {e}")
         return 1
     source_lang = (args.source_lang or settings.source_lang or "EN").upper()
     target_lang = args.target_lang.upper() if args.target_lang else None
     try:
         return run_po(args.path, settings, source_lang, target_lang, args.override, args.backup)
     except ConfigError as e:
-        print(f"FEHLER: {e}")
+        print(f"ERROR: {e}")
         return 1
 
 
@@ -397,7 +395,7 @@ def _cmd_serve(args):
     try:
         from .web.app import serve
     except ImportError:
-        raise SystemExit("Die Web-UI braucht Flask. Installiere: pip install deepl-i18n[ui]")
+        raise SystemExit("The web UI requires Flask. Install it with: pip install deepl-i18n[ui]")
     serve(host=args.host, port=args.port, config_path=args.config, open_browser=not args.no_browser)
     return 0
 
@@ -411,11 +409,11 @@ def _cmd_glossary(args):
         translator = deepl.Translator(load_api_key())
         glossaries = translator.list_glossaries()
         if not glossaries:
-            print("Keine Glossare auf DeepL gespeichert.")
+            print("No glossaries stored at DeepL.")
             return 0
-        print(f"{len(glossaries)} Glossar(e):")
+        print(f"{len(glossaries)} glossary/glossaries:")
         for g in glossaries:
-            print(f"  {g.glossary_id}  {g.name}  [{g.source_lang}->{g.target_lang}]  {g.entry_count} Eintraege")
+            print(f"  {g.glossary_id}  {g.name}  [{g.source_lang}->{g.target_lang}]  {g.entry_count} entries")
         return 0
 
     if args.glossary_command == "delete":
@@ -424,25 +422,25 @@ def _cmd_glossary(args):
             glossaries = translator.list_glossaries()
             for g in glossaries:
                 translator.delete_glossary(g)
-            print(f"{len(glossaries)} Glossar(e) geloescht.")
+            print(f"{len(glossaries)} glossary/glossaries deleted.")
             return 0
         if not args.id:
-            print("FEHLER: Glossar-ID angeben oder --all verwenden.")
+            print("ERROR: Provide a glossary ID or use --all.")
             return 1
         translator.delete_glossary(args.id)
-        print(f"Glossar {args.id} geloescht.")
+        print(f"Glossary {args.id} deleted.")
         return 0
 
     # check: Glossar-Datei validieren + Eintraege je Sprache zeigen (keine API-Aufrufe)
     _, settings, _ = _load(args)
     if not settings.glossary:
-        print("Kein Glossar konfiguriert (config 'glossary' oder --glossary).")
+        print("No glossary configured (config 'glossary' or --glossary).")
         return 1
     dnt = settings.glossary.get("doNotTranslate", [])
-    print(f"doNotTranslate: {len(dnt)} Begriff(e){':' if dnt else ''} {', '.join(dnt)}")
-    print(f"terms: {len(settings.glossary.get('terms', {}))} Begriff(e)")
+    print(f"doNotTranslate: {len(dnt)} term(s){':' if dnt else ''} {', '.join(dnt)}")
+    print(f"terms: {len(settings.glossary.get('terms', {}))} term(s)")
     rows = [(lang, len(build_glossary_entries(settings.glossary, lang))) for lang in settings.output_languages]
-    console.print_table(["Sprache", "Eintraege"], rows, title="Eintraege je Zielsprache")
+    console.print_table(["Language", "Entries"], rows, title="Entries per target language")
     return 0
 
 
@@ -478,7 +476,7 @@ def main(argv=None):
     try:
         return handler(args) or 0
     except ConfigError as e:
-        print(f"FEHLER: {e}")
+        print(f"ERROR: {e}")
         return 1
 
 

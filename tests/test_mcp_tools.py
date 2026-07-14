@@ -42,7 +42,7 @@ def test_mcp_check_integrity(tmp_path):
     cfg = _setup(tmp_path)
     r = M.check_integrity("app", config=cfg)
     assert r["ok"] is False
-    assert any("fehlende" in i for i in r["issues"])
+    assert any("missing/empty" in i for i in r["issues"])
 
 
 def test_mcp_unknown_target_returns_error(tmp_path):

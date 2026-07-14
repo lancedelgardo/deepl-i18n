@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import formats
+from . import console, formats
 from .core import (
     PLACEHOLDER_PATTERN,
     _backup_if_requested,
@@ -114,11 +114,11 @@ def _record_usage(body):
 
 def print_token_usage():
     u = TOKEN_USAGE
-    print("\n=== Token-Verbrauch (lokal) ===")
+    print("\n=== Token usage (local) ===")
     print(f"Requests:        {u['requests']:,}")
-    print(f"Prompt-Tokens:   {u['prompt']:,}")
-    print(f"Completion:      {u['completion']:,}  (davon Reasoning: {u['reasoning']:,})")
-    print(f"Gesamt:          {u['total']:,}")
+    print(f"Prompt tokens:   {u['prompt']:,}")
+    print(f"Completion:      {u['completion']:,}  (of which reasoning: {u['reasoning']:,})")
+    print(f"Total:           {u['total']:,}")
 
 
 def build_system_prompt(lang, batch=False):
@@ -279,7 +279,7 @@ def translate_batch_local(model, lang, items):
         parsed = _parse_json_lenient(raw)
         if parsed is not None:
             break
-        last_error = "Antwort war kein gueltiges JSON"
+        last_error = "response was not valid JSON"
         if attempt < MAX_RETRIES:
             continue
 
@@ -290,7 +290,7 @@ def translate_batch_local(model, lang, items):
             continue
         value = parsed.get(str(i))
         if not isinstance(value, str):
-            result[full_key] = (None, "Key fehlt in Batch-Antwort")
+            result[full_key] = (None, "key missing in batch response")
         elif (problem := check_placeholder_integrity(source_text, value, _pattern())) is not None:
             result[full_key] = (None, problem)
         else:
@@ -298,9 +298,12 @@ def translate_batch_local(model, lang, items):
     return result
 
 
-def translate_missing_batched(model, lang, missing, chunk_size, warnings=None):
+def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, failures=None):
     """Uebersetzt alle fehlenden Keys in Chunks; einzeln nachuebersetzen wenn noetig.
-    Gleiche Quelltexte werden nur einmal uebersetzt (Translation-Memory pro Lauf)."""
+    Gleiche Quelltexte werden nur einmal uebersetzt (Translation-Memory pro Lauf).
+
+    Rueckgabe: dict full_key -> Text — NUR fuer erfolgreiche Keys. Gescheiterte fehlen,
+    damit apply_translations() den vorhandenen Wert behaelt statt ihn mit "" zu killen."""
     # Eindeutige Quelltexte (Reihenfolge erhalten); full_key = Text selbst
     unique_items = [(t, t) for t in dict.fromkeys(text for _, text in missing)]
 
@@ -308,21 +311,26 @@ def translate_missing_batched(model, lang, missing, chunk_size, warnings=None):
     text_warning = {}
     chunks = [unique_items[i : i + chunk_size] for i in range(0, len(unique_items), chunk_size)]
     for ci, chunk in enumerate(chunks, 1):
-        print(f"\r  Chunk {ci}/{len(chunks)} ({len(chunk)} Texte)...", end="", flush=True)
+        print(f"\r  Chunk {ci}/{len(chunks)} ({len(chunk)} texts)...", end="", flush=True)
         batch_result = translate_batch_local(model, lang, chunk)
         for source_text, _ in chunk:
             text, warn = batch_result[source_text]
             if text is None:
                 text, warn = translate_text_local(model, lang, source_text)
-            text_translation[source_text] = text if text is not None else ""
+            text_translation[source_text] = text  # None = fehlgeschlagen
             text_warning[source_text] = warn
     print()
 
-    # Uebersetzungen auf ALLE Keys verteilen; Warnungen pro betroffenem Key
+    # Uebersetzungen auf ALLE Keys verteilen; Warnungen/Fehler pro betroffenem Key
     translations = {}
     for full_key, source_text in missing:
-        translations[full_key] = text_translation.get(source_text, "")
+        text = text_translation.get(source_text)
         warn = text_warning.get(source_text)
+        if text is None:
+            if failures is not None:
+                failures.append(f"{lang} / {full_key}: {warn or 'translation failed'}")
+            continue
+        translations[full_key] = text
         if warn and warnings is not None:
             warnings.append(f"{lang} / {full_key}: {warn}")
     return translations
@@ -334,15 +342,15 @@ def check_server(model):
         with urllib.request.urlopen(req, timeout=10) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        print(f"FEHLER: LLM-Server unter {BASE_URL} nicht erreichbar: {e}")
-        print("Laeuft der Server (LM Studio/Ollama) bzw. stimmen --base-url/--api-key?")
+        print(f"ERROR: LLM server at {BASE_URL} not reachable: {e}")
+        print("Is the server (LM Studio/Ollama) running, and are --base-url/--api-key correct?")
         return False
 
     available = [m["id"] for m in body.get("data", [])]
     if model not in available:
-        print(f"WARNUNG: Modell '{model}' nicht in der Liste geladener Modelle.")
-        print(f"Verfuegbar: {', '.join(available) or '(keine)'}")
-        print("LM Studio laedt das Modell ggf. automatisch beim ersten Request.\n")
+        print(f"WARNING: Model '{model}' is not in the list of loaded models.")
+        print(f"Available: {', '.join(available) or '(none)'}")
+        print("LM Studio may load the model automatically on the first request.\n")
     return True
 
 
@@ -367,40 +375,41 @@ def run_local(
     reset_token_usage()
 
     if not os.path.exists(input_path):
-        print(f"FEHLER: Master-Datei nicht gefunden: {input_path}")
+        print(f"ERROR: Master file not found: {input_path}")
         return 1
 
     fmt, ext = formats.detect(input_path, settings.file_format)
     try:
         master_data = fmt.load(input_path)
     except ConfigError as e:
-        print(f"FEHLER: Master-Datei: {e}")
+        print(f"ERROR: Master file: {e}")
         return 1
 
     if not os.path.isdir(output_dir):
-        print(f"FEHLER: Output-Verzeichnis nicht gefunden: {output_dir}")
+        print(f"ERROR: Output directory not found: {output_dir}")
         return 1
 
     languages = settings.output_languages
     if lang_filter:
         if lang_filter not in settings.output_languages:
             print(
-                f"FEHLER: Sprache '{lang_filter}' nicht in der Sprachliste. "
-                f"Verfuegbar: {', '.join(settings.output_languages)}"
+                f"ERROR: Language '{lang_filter}' is not in the language list. "
+                f"Available: {', '.join(settings.output_languages)}"
             )
             return 1
         languages = [lang_filter]
 
-    print(f"Modell:  {model}")
+    print(f"Model:   {model}")
     print(f"Server:  {BASE_URL}")
     if dry_run:
-        print("Modus:   DRY RUN (keine Anfragen, keine Dateien)\n")
+        print("Mode:    DRY RUN (no requests, no files)\n")
     else:
-        print(f"Modus:   {'Einzel (key-fuer-key)' if single else f'Batch (Chunk-Groesse {chunk_size})'}\n")
+        print(f"Mode:    {'single (key by key)' if single else f'batch (chunk size {chunk_size})'}\n")
 
     total_master_keys = count_string_keys(master_data)
     total_keys = 0
     all_warnings = []
+    all_failures = []  # Keys, die das Modell nicht uebersetzen konnte
 
     for lang in languages:
         output_path = _output_path(output_dir, lang, settings, ext)
@@ -410,7 +419,7 @@ def run_local(
             try:
                 existing_data = fmt.load(output_path)
             except ConfigError as e:
-                print(f"  Warnung: {output_path}: {e} — wird ignoriert.")
+                print(f"  Warning: {output_path}: {e} — ignored.")
 
         cleaned_existing_data = remove_obsolete_keys(master_data, existing_data)
         # override: bestehende Uebersetzungen ignorieren -> alles neu uebersetzen
@@ -419,40 +428,55 @@ def run_local(
 
         if dry_run:
             total_keys += len(missing)
-            status = "nichts zu tun" if not missing else f"{len(missing)}/{total_master_keys} Keys"
+            status = "nothing to do" if not missing else f"{len(missing)}/{total_master_keys} keys"
             print(f"  {lang:6s}  {status}")
             continue
 
         if not missing:
-            print(f"\n{lang}: nichts zu tun")
+            print(f"\n{lang}: nothing to do")
             _backup_if_requested(output_path, backup)
             fmt.dump(cleaned_existing_data, output_path, lang=lang)
             continue
 
-        print(f"\n{lang}: {len(missing)} Keys zu uebersetzen...")
+        print(f"\n{lang}: {len(missing)} keys to translate...")
+        lang_failures = []
         if single:
             progress = {"done": 0, "total": len(missing)}
             translated_data = merge_and_translate_local(master_data, base_existing, lang, model, progress, all_warnings)
             print()
         else:
-            translations = translate_missing_batched(model, lang, missing, chunk_size, all_warnings)
+            translations = translate_missing_batched(
+                model, lang, missing, chunk_size, all_warnings, failures=lang_failures
+            )
             translated_data = apply_translations(master_data, base_existing, translations)
+            all_failures.extend(lang_failures)
 
         _backup_if_requested(output_path, backup)
         fmt.dump(translated_data, output_path, lang=lang)
-        print(f"  Gespeichert: {output_path}")
+        if lang_failures:
+            print(f"  Saved: {output_path} ({len(missing) - len(lang_failures)} of {len(missing)} keys)")
+        else:
+            print(f"  Saved: {output_path}")
 
     if dry_run:
-        print(f"\nFehlende Keys gesamt: {total_keys} (ueber {len(languages)} Sprache(n))")
+        print(f"\nMissing keys total: {total_keys} (across {len(languages)} language(s))")
         return 0
 
-    print("\nAlle Uebersetzungen abgeschlossen.")
+    if all_failures:
+        console.msg(f"\nFinished with {len(all_failures)} FAILED key(s).", "error")
+        console.msg("The affected keys were left unchanged — nothing was overwritten.", "warn")
+        for f in all_failures[:20]:
+            console.msg(f"  - {f}", "warn")
+        if len(all_failures) > 20:
+            console.msg(f"  ... and {len(all_failures) - 20} more", "warn")
+    else:
+        print("\nAll translations done.")
     if all_warnings:
-        print(f"\n{len(all_warnings)} Warnung(en) — Platzhalter pruefen:")
+        print(f"\n{len(all_warnings)} warning(s) — check placeholders:")
         for w in all_warnings[:50]:
             print(f"  - {w}")
         if len(all_warnings) > 50:
-            print(f"  ... und {len(all_warnings) - 50} weitere")
+            print(f"  ... and {len(all_warnings) - 50} more")
 
     print_token_usage()
-    return 0
+    return 1 if all_failures else 0

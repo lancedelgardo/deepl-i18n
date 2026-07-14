@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Changelog — deepl-i18n{% endblock %}
+{% block content %}
+
+<h3 class="page-h">Changelog <span class="t2">— installed: v{{ version }}</span></h3>
+<p class="page-sub">
+  {% if source %}Rendered from <code class="code">{{ source }}</code>.{% endif %}
+  Follows <a href="https://keepachangelog.com/en/1.1.0/" target="_blank" rel="noopener noreferrer">Keep a Changelog</a>
+  and semantic versioning.
+</p>
+
+{% if error %}
+  <div class="notice warn">
+    <div class="ico">!</div>
+    <div>
+      <div class="nt">Changelog not available</div>
+      <div class="nm">{{ error }}</div>
+    </div>
+  </div>
+{% else %}
+  {% if warning %}
+    <div class="notice warn" style="margin-bottom: 20px">
+      <div class="ico">!</div>
+      <div>
+        <div class="nt">Unformatted</div>
+        <div class="nm">{{ warning }}</div>
+      </div>
+    </div>
+  {% endif %}
+
+  <article class="md md-changelog">{{ html|safe }}</article>
+{% endif %}
+
+{% endblock %}

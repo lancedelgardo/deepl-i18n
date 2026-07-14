@@ -32,7 +32,7 @@
     form.addEventListener('submit', function () {
       form.querySelectorAll('button[type=submit]').forEach(function (btn) {
         if (btn.disabled) return;
-        const label = btn.dataset.busyLabel || 'Läuft …';
+        const label = btn.dataset.busyLabel || 'Working …';
         btn.disabled = true;
         btn.innerHTML = '<span class="spin"></span>' + label;
       });
@@ -43,7 +43,7 @@
 // Hilfen fuer settings.js / mcp.js
 window.dl = {
   fmt: function (n) {
-    return Number(n).toLocaleString('de-DE');
+    return Number(n).toLocaleString('en-US');
   },
   post: async function (url, body) {
     const res = await fetch(url, {
@@ -55,7 +55,7 @@ window.dl = {
     try {
       data = await res.json();
     } catch (e) {
-      return { ok: false, error: 'Unerwartete Antwort vom Server (' + res.status + ').' };
+      return { ok: false, error: 'Unexpected response from the server (' + res.status + ').' };
     }
     return data;
   },

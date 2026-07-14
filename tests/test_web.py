@@ -12,7 +12,7 @@ pytest.importorskip("flask")
 
 import deepl_i18n.core as core  # noqa: E402
 from deepl_i18n.errors import ConfigError  # noqa: E402
-from deepl_i18n.web import config_store, mcp_status  # noqa: E402
+from deepl_i18n.web import config_store, docs, mcp_status  # noqa: E402
 from deepl_i18n.web.app import create_app  # noqa: E402
 
 
@@ -80,7 +80,7 @@ def test_dashboard_lists_targets(tmp_path):
 def test_estimate_keyless(tmp_path):
     r = _client(tmp_path).get("/estimate?target=app")
     assert r.status_code == 200
-    assert b"Fehlende Keys" in r.data
+    assert b"Missing keys" in r.data
 
 
 def test_check(tmp_path):
@@ -141,7 +141,7 @@ def project(tmp_path, monkeypatch):
     return tmp_path
 
 
-@pytest.mark.parametrize("url", ["/", "/settings", "/mcp", "/upload"])
+@pytest.mark.parametrize("url", ["/", "/settings", "/mcp", "/upload", "/docs", "/changelog"])
 def test_pages_render(project, url):
     assert create_app().test_client().get(url).status_code == 200
 
@@ -149,6 +149,36 @@ def test_pages_render(project, url):
 def test_settings_page_without_config(project):
     os.remove(project / "config.json")
     assert create_app().test_client().get("/settings").status_code == 200
+
+
+def test_translate_page_shows_failed_keys(project, monkeypatch):
+    # Ohne diesen Block stuende bei einem Totalausfall nur "0 keys translated" auf der
+    # Seite — der Nutzer haette keinen Hinweis, dass DeepL gar nichts geliefert hat.
+    def fake_translate_target(*a, **kw):
+        return {
+            "languages": [
+                {
+                    "lang": "DE",
+                    "status": "translated",
+                    "output_path": "de.json",
+                    "count": 0,
+                    "billed": 0,
+                    "warnings": [],
+                    "failures": ["DE / greet: Error: Bad request"],
+                    "translated": [],
+                }
+            ],
+            "total_billed": 0,
+            "total_failures": 1,
+        }
+
+    monkeypatch.setattr(core, "translate_target", fake_translate_target)
+    client = create_app().test_client()
+    html = client.post("/translate", data={"target": "app"}).data.decode()
+
+    assert "could not be translated" in html
+    assert "left unchanged" in html
+    assert "DE / greet" in html
 
 
 def test_cross_origin_post_is_rejected(project):
@@ -196,7 +226,7 @@ def test_invalid_config_rejected_file_untouched(project, bad):
 
 def test_broken_json_is_not_overwritten(project):
     (project / "config.json").write_text("{ kaputt", encoding="utf-8")
-    with pytest.raises(ConfigError, match="reparieren"):
+    with pytest.raises(ConfigError, match="repair"):
         config_store.save_config(str(project / "config.json"), BASE_CONFIG)
     assert (project / "config.json").read_text(encoding="utf-8") == "{ kaputt"
 
@@ -217,13 +247,13 @@ def test_absolute_paths_warn_about_docker(project):
     warnings = config_store.target_path_warnings(
         {"app": {"input_path": str(project / "locales" / "en.json"), "output_dir": str(project / "locales")}}
     )
-    assert any("absoluter Pfad" in w for w in warnings)
+    assert any("absolute path" in w for w in warnings)
 
 
 def test_missing_paths_warn(project):
     warnings = config_store.target_path_warnings({"app": {"input_path": "weg.json", "output_dir": "weg"}})
-    assert any("Master-Datei existiert nicht" in w for w in warnings)
-    assert any("Output-Verzeichnis existiert nicht" in w for w in warnings)
+    assert any("master file does not exist" in w for w in warnings)
+    assert any("output directory does not exist" in w for w in warnings)
 
 
 # --- .env / API-Key ----------------------------------------------------------
@@ -245,7 +275,7 @@ def test_write_api_key_replaces_existing_line(project):
 
 def test_key_status_says_env_file_when_values_match(project, monkeypatch):
     # Flask laedt die .env beim Start selbst nach os.environ — die Quelle darf dann
-    # nicht faelschlich "Umgebungsvariable" heissen.
+    # nicht faelschlich "environment variable" heissen.
     (project / ".env").write_text("DEEPL_API_KEY=abc-123:fx\n", encoding="utf-8")
     monkeypatch.setenv("DEEPL_API_KEY", "abc-123:fx")
     found, source, masked = config_store.key_status()
@@ -256,7 +286,7 @@ def test_key_status_says_env_file_when_values_match(project, monkeypatch):
 def test_key_status_says_environment_when_it_differs(project, monkeypatch):
     (project / ".env").write_text("DEEPL_API_KEY=aus-datei:fx\n", encoding="utf-8")
     monkeypatch.setenv("DEEPL_API_KEY", "aus-env:fx")
-    assert config_store.key_status()[1] == "Umgebungsvariable"
+    assert config_store.key_status()[1] == "environment variable"
 
 
 # --- Platzhalter-Test (Python-Regex, nicht JS) --------------------------------
@@ -274,7 +304,74 @@ def test_placeholder_test_matches(project):
 def test_placeholder_test_reports_broken_regex(project):
     data = create_app().test_client().post("/api/placeholder-test", json={"pattern": "{{[", "text": "x"}).get_json()
     assert data["ok"] is False
-    assert "ltiger" in data["error"]  # "Ungueltiger/Ungültiger"
+    assert "Invalid regular expression" in data["error"]
+
+
+# --- Doku / Changelog ---------------------------------------------------------
+
+
+def test_docs_page_renders_the_readme(project):
+    # project chdir't nach tmp_path — die README wird also NICHT im cwd gefunden,
+    # sondern neben dem Paket (Repo-Checkout). Genau der Pfad, der zaehlt.
+    html = create_app().test_client().get("/docs").data.decode()
+    assert "deepl-i18n" in html
+    assert "<h2" in html  # Markdown wurde wirklich gerendert, nicht nur durchgereicht
+
+
+def test_changelog_page_lists_versions(project):
+    html = create_app().test_client().get("/changelog").data.decode()
+    assert "1.0.0" in html
+
+
+def test_docs_do_not_load_remote_images(project):
+    # Die UI verspricht, dass nichts den Rechner verlaesst — die Badges im README
+    # waeren ein Request an shields.io, ausgeloest von genau dieser Seite.
+    html = create_app().test_client().get("/docs").data.decode()
+    assert "<img" not in html
+
+
+def test_source_language_list_is_not_the_target_language_list(project, monkeypatch):
+    # DeepL nimmt als source_lang KEINE Regionsvarianten: EN-US/PT-BR sind nur Ziele.
+    # Frueher wurde im Quellfeld die Zielliste angeboten — sie enthaelt EN-US, aber
+    # kein blankes EN. Wer daraus waehlte, baute sich eine Config, die DeepL ablehnt.
+    monkeypatch.setattr(config_store, "known_source_languages", lambda: (config_store.FALLBACK_SOURCE_LANGUAGES, "x"))
+    codes, _ = config_store.known_source_languages()
+    assert "EN" in codes
+    assert "EN-US" not in codes and "PT-BR" not in codes
+
+
+def test_saving_a_target_only_language_as_source_warns(project, monkeypatch):
+    monkeypatch.setattr(config_store, "known_source_languages", lambda: (config_store.FALLBACK_SOURCE_LANGUAGES, "x"))
+    warnings = config_store.source_lang_warnings("EN-US")
+    assert warnings and "EN-US" in warnings[0]
+    assert 'Did you mean "EN"' in warnings[0]
+    assert config_store.source_lang_warnings("EN") == []
+
+
+def test_links_between_readme_and_changelog_point_at_the_ui_routes():
+    # Auf GitHub stimmt [README.md](README.md), in der UI waere es ein 404 — die
+    # gerenderten Dokumente muessen aufeinander zeigen, nicht auf die Dateien.
+    html, _, _ = docs.render("[a](README.md) [b](./CHANGELOG.md) [c](CHANGELOG.md#100) [d](other.md)")
+    assert 'href="/docs"' in html
+    assert 'href="/changelog"' in html
+    assert 'href="/changelog#100"' in html
+    assert 'href="other.md"' in html  # fremde Links bleiben unangetastet
+
+
+def test_render_falls_back_to_plain_text_without_markdown(monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_markdown(name, *args, **kwargs):
+        if name == "markdown":
+            raise ImportError("no markdown")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_markdown)
+    html, toc, warning = docs.render("# Title\n\ntext")
+    assert "# Title" in html and warning
+    assert not toc
 
 
 # --- MCP-Seite ---------------------------------------------------------------

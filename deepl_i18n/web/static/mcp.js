@@ -7,8 +7,8 @@
   const result = document.getElementById('mcp-result');
 
   testBtn.addEventListener('click', async function () {
-    result.innerHTML = '<div class="testbox pending"><span class="spin"></span> Server startet, initialize läuft …</div>';
-    const done = window.dl.busy(testBtn, 'Läuft …');
+    result.innerHTML = '<div class="testbox pending"><span class="spin"></span> Starting the server, running initialize …</div>';
+    const done = window.dl.busy(testBtn, 'Running …');
     const data = await window.dl.post('/api/mcp/selftest', {});
     done();
 
@@ -16,7 +16,7 @@
     box.className = 'testbox' + (data.ok ? '' : ' bad');
 
     const head = document.createElement('strong');
-    head.textContent = data.ok ? '✓ Verbindung erfolgreich' : '✗ Selbsttest fehlgeschlagen';
+    head.textContent = data.ok ? '✓ Connection successful' : '✗ Self-test failed';
     box.appendChild(head);
 
     (data.steps || []).forEach(function (step) {
@@ -42,12 +42,12 @@
     const text = document.querySelector(copyBtn.dataset.copy).textContent;
     try {
       await navigator.clipboard.writeText(text);
-      copyBtn.textContent = 'Kopiert!';
+      copyBtn.textContent = 'Copied!';
     } catch (e) {
-      copyBtn.textContent = 'Kopieren fehlgeschlagen';
+      copyBtn.textContent = 'Copy failed';
     }
     setTimeout(function () {
-      copyBtn.textContent = 'Kopieren';
+      copyBtn.textContent = 'Copy';
     }, 1600);
   });
 })();

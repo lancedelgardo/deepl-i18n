@@ -94,7 +94,7 @@ def tools():
                 "name": fn.__name__,
                 "desc": desc,
                 "costly": costly,
-                "badge": "verbraucht Kontingent · schreibt Dateien" if costly else "kostenlos",
+                "badge": "spends quota · writes files" if costly else "free",
             }
         )
     return out
@@ -132,7 +132,7 @@ def selftest():
         return {
             "ok": False,
             "steps": [],
-            "error": "Das MCP-SDK fehlt. Installieren mit: pip install deepl-i18n[mcp]",
+            "error": "The MCP SDK is missing. Install it with: pip install deepl-i18n[mcp]",
         }
 
     payload = (
@@ -164,9 +164,9 @@ def selftest():
             cwd=os.getcwd(),
         )
     except subprocess.TimeoutExpired:
-        return {"ok": False, "steps": [], "error": f"Zeitüberschreitung nach {SELFTEST_TIMEOUT}s."}
+        return {"ok": False, "steps": [], "error": f"Timed out after {SELFTEST_TIMEOUT}s."}
     except OSError as e:
-        return {"ok": False, "steps": [], "error": f"Server konnte nicht gestartet werden: {e}"}
+        return {"ok": False, "steps": [], "error": f"The server could not be started: {e}"}
 
     responses = {}
     for line in proc.stdout.splitlines():
@@ -187,14 +187,14 @@ def selftest():
         steps.append({"ok": True, "text": f"initialize ✓ — {server_info.get('name', 'server')}"})
     else:
         stderr = (proc.stderr or "").strip().splitlines()
-        detail = stderr[-1] if stderr else "keine Antwort"
-        return {"ok": False, "steps": steps, "error": f"initialize fehlgeschlagen: {detail}"}
+        detail = stderr[-1] if stderr else "no response"
+        return {"ok": False, "steps": steps, "error": f"initialize failed: {detail}"}
 
     listed = responses.get(2)
     if listed and "result" in listed:
         names = [t.get("name") for t in listed["result"].get("tools", [])]
-        steps.append({"ok": True, "text": f"tools/list ✓ — {len(names)} Tools: {', '.join(names)}"})
+        steps.append({"ok": True, "text": f"tools/list ✓ — {len(names)} tools: {', '.join(names)}"})
     else:
-        return {"ok": False, "steps": steps, "error": "tools/list lieferte keine Antwort."}
+        return {"ok": False, "steps": steps, "error": "tools/list returned no response."}
 
     return {"ok": True, "steps": steps, "error": None}

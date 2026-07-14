@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
 
-<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Zurück zum Dashboard</a>
+<a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Back to the dashboard</a>
 <h3 class="page-h">Check <span class="t2">— {{ title }}</span></h3>
-<p class="page-sub">Fehlende Keys und Platzhalter-Integrität werden gegen den Master geprüft. Keine API-Aufrufe.</p>
+<p class="page-sub">Missing keys and placeholder integrity are checked against the master file. No API calls.</p>
 
 {% if not issues %}
   <div class="notice ok">
     <div class="ico">✓</div>
-    <div><div class="nt">Keine Probleme gefunden</div>
-      <div class="nm">Alle Zieldateien sind vollständig und die Platzhalter sind intakt.</div></div>
+    <div><div class="nt">No problems found</div>
+      <div class="nm">All target files are complete and their placeholders are intact.</div></div>
   </div>
 {% else %}
   <div class="notice err" style="margin-bottom: 18px">
     <div class="ico">!</div>
-    <div><div class="nt">{{ issues|length }} Problem(e) gefunden</div>
-      <div class="nm">Details unten. <code>deepl-i18n check {{ title }}</code> liefert denselben Befund mit Exit-Code ≠ 0.</div></div>
+    <div><div class="nt">{{ issues|length }} problem(s) found</div>
+      <div class="nm">Details below. <code>deepl-i18n check {{ title }}</code> reports the same, with a non-zero exit code.</div></div>
   </div>
   {% for i in issues %}
     <div class="issue"><span class="sd"></span><div class="im">{{ i }}</div></div>

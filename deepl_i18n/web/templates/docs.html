@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Documentation — deepl-i18n{% endblock %}
+{% block content %}
+
+<h3 class="page-h">Documentation</h3>
+<p class="page-sub">
+  {% if source %}Rendered from <code class="code">{{ source }}</code>.{% endif %}
+  Badges and other remote images are not loaded — this page stays offline like the rest of the UI.
+</p>
+
+{% if error %}
+  <div class="notice warn">
+    <div class="ico">!</div>
+    <div>
+      <div class="nt">Documentation not available</div>
+      <div class="nm">{{ error }}</div>
+    </div>
+  </div>
+{% else %}
+  {% if warning %}
+    <div class="notice warn" style="margin-bottom: 20px">
+      <div class="ico">!</div>
+      <div>
+        <div class="nt">Unformatted</div>
+        <div class="nm">{{ warning }}</div>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if toc %}
+    <details class="toc">
+      <summary>On this page</summary>
+      {{ toc|safe }}
+    </details>
+  {% endif %}
+
+  <article class="md">{{ html|safe }}</article>
+{% endif %}
+
+{% endblock %}

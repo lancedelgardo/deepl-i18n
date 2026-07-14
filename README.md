@@ -361,7 +361,7 @@ pip install deepl-i18n[ui]
 deepl-i18n serve            # opens http://127.0.0.1:8765 in your browser
 ```
 
-Four pages:
+Six pages:
 
 - **Dashboard** — reads your `config.json`, lists targets, and gives each a *Preview (cost)*,
   *Check*, and *Translate* button with an inline diff of what changed.
@@ -377,6 +377,11 @@ Four pages:
   ready-to-copy client snippet with the absolute path, and a self-test that starts the server
   and runs a real `initialize` + `tools/list` handshake over stdio. Useful when your client
   says "failed to reconnect" and you want to know whose fault it is.
+- **Documentation** — this README, rendered in the browser.
+- **Changelog** — `CHANGELOG.md`, rendered in the browser.
+
+Both help pages strip remote images (the badges), so opening them makes no network requests.
+They need `markdown`, which comes with the `[ui]` extra; without it the raw text is shown.
 
 Preview and check work **without an API key**; translating uses the key from
 `DEEPL_API_KEY`/`.env` (or a field in the upload wizard). Light and dark theme follow your

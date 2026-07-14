@@ -1,6 +1,6 @@
 """deepl-i18n — DeepL-first translation of JSON localization files."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 from .core import (
     ConfigError,

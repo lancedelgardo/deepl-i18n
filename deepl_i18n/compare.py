@@ -39,11 +39,11 @@ def run_compare(output_dir, settings, lang, model=DEFAULT_MODEL):
     src_name = settings.filename_overrides.get(settings.source_lang, settings.source_lang.lower())
     src_path = os.path.join(output_dir, f"{src_name}.{ext}")
     if not os.path.exists(src_path):
-        print(f"FEHLER: Quell-Datei nicht gefunden: {src_path}")
+        print(f"ERROR: Source file not found: {src_path}")
         return 1
     source = flatten(fmt.load(src_path))
     if not source:
-        print(f"FEHLER: Quell-Datei enthaelt keine Strings: {src_path}")
+        print(f"ERROR: Source file contains no strings: {src_path}")
         return 1
 
     ref_name = settings.filename_overrides.get(lang, lang.lower())
@@ -53,11 +53,11 @@ def run_compare(output_dir, settings, lang, model=DEFAULT_MODEL):
     translator = deepl.Translator(core.load_api_key())
     supported = core.load_supported_languages(translator, os.path.join(output_dir, "supported_languages.json"))
     if lang not in supported:
-        print(f"FEHLER: Sprache {lang} wird von DeepL nicht unterstuetzt.")
+        print(f"ERROR: Language {lang} is not supported by DeepL.")
         return 1
 
     chars = sum(len(t) for t in source.values())
-    print(f"DeepL live: {len(source)} Keys, {chars:,} Zeichen — wird vom Kontingent abgezogen.")
+    print(f"DeepL live: {len(source)} keys, {chars:,} characters — will be deducted from your quota.")
 
     if not check_server(model):
         return 1
@@ -83,17 +83,17 @@ def run_compare(output_dir, settings, lang, model=DEFAULT_MODEL):
             except Exception:
                 pass
 
-    print(f"\nVergleich {lang}  |  Modell: {model}\n" + "=" * 70)
+    print(f"\nComparison {lang}  |  model: {model}\n" + "=" * 70)
     for key, src in source.items():
         loc, warn = translate_text_local(model, lang, src)
         print(f"\n[{key}]")
         print(f"  {settings.source_lang:6s}: {src}")
-        print(f"  DeepL : {deepl_texts.get(key, '(fehlt)')}")
-        print(f"  Lokal : {loc}")
+        print(f"  DeepL : {deepl_texts.get(key, '(missing)')}")
+        print(f"  Local : {loc}")
         if ref:
-            print(f"  Datei : {ref.get(key, '(fehlt)')}  ({os.path.basename(ref_path)})")
+            print(f"  File  : {ref.get(key, '(missing)')}  ({os.path.basename(ref_path)})")
         if warn:
             print(f"  !! WARN: {warn}")
 
-    print(f"\nDiesen Lauf bei DeepL abgerechnet: {stats['billed']:,} Zeichen.")
+    print(f"\nBilled by DeepL for this run: {stats['billed']:,} characters.")
     return 0
