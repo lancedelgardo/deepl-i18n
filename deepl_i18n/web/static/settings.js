@@ -40,7 +40,7 @@
       const x = document.createElement('button');
       x.type = 'button';
       x.textContent = '×';
-      x.title = code + ' entfernen';
+      x.title = 'Remove ' + code;
       x.addEventListener('click', function () {
         state.output_languages = state.output_languages.filter(function (c) {
           return c !== code;
@@ -55,8 +55,8 @@
 
     const add = document.createElement('select');
     add.className = 'select langadd';
-    add.setAttribute('aria-label', 'Zielsprache hinzufügen');
-    add.innerHTML = '<option value="">+ Sprache …</option>';
+    add.setAttribute('aria-label', 'Add target language');
+    add.innerHTML = '<option value="">+ Language …</option>';
     LANGUAGES.filter(function (l) {
       return state.output_languages.indexOf(l) === -1;
     }).forEach(function (l) {
@@ -94,7 +94,7 @@
       label.textContent = code;
       const select = document.createElement('select');
       select.className = 'select';
-      select.setAttribute('aria-label', 'Formality für ' + code);
+      select.setAttribute('aria-label', 'Formality for ' + code);
       FORMALITIES.forEach(function (f) {
         const opt = document.createElement('option');
         opt.value = f;
@@ -111,7 +111,7 @@
       box.appendChild(row);
     });
     if (!state.output_languages.length) {
-      box.innerHTML = '<span class="muted" style="font-size:12.5px">Erst Zielsprachen wählen.</span>';
+      box.innerHTML = '<span class="muted" style="font-size:12.5px">Pick target languages first.</span>';
     }
   }
 
@@ -135,7 +135,7 @@
       code.className = 'input';
       code.value = row.code;
       code.placeholder = 'PT-BR';
-      code.setAttribute('aria-label', 'Sprachcode des Overrides');
+      code.setAttribute('aria-label', 'Language code of the override');
       code.addEventListener('input', function () {
         state.overrides[i].code = code.value;
       });
@@ -144,7 +144,7 @@
       name.className = 'input';
       name.value = row.name;
       name.placeholder = 'pt_br';
-      name.setAttribute('aria-label', 'Dateiname des Overrides');
+      name.setAttribute('aria-label', 'Filename of the override');
       name.addEventListener('input', function () {
         state.overrides[i].name = name.value;
       });
@@ -152,7 +152,7 @@
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'tbtn del';
-      del.textContent = 'Löschen';
+      del.textContent = 'Delete';
       del.addEventListener('click', function () {
         state.overrides.splice(i, 1);
         renderOverrides();
@@ -164,7 +164,7 @@
       box.appendChild(el);
     });
     if (!state.overrides.length) {
-      box.innerHTML = '<span class="muted" style="font-size:12.5px">Keine — Dateiname ist der kleingeschriebene Sprachcode.</span>';
+      box.innerHTML = '<span class="muted" style="font-size:12.5px">None — the filename is the lower-cased language code.</span>';
     }
   }
 
@@ -187,7 +187,7 @@
       nameInput.className = 'input';
       nameInput.value = t.name;
       nameInput.placeholder = 'Name';
-      nameInput.setAttribute('aria-label', 'Target-Name');
+      nameInput.setAttribute('aria-label', 'Target name');
       nameInput.addEventListener('input', function () {
         state.targets[i].name = nameInput.value;
       });
@@ -197,8 +197,8 @@
       right.className = 'perlang';
 
       [
-        ['input_path', 'input_path — Master-Datei', 'locales/en.json'],
-        ['output_dir', 'output_dir — Zielverzeichnis', 'locales/'],
+        ['input_path', 'input_path — master file', 'locales/en.json'],
+        ['output_dir', 'output_dir — output directory', 'locales/'],
       ].forEach(function (spec) {
         const row = document.createElement('div');
         row.className = 'perlang-row';
@@ -224,7 +224,7 @@
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'tbtn del mt10';
-      del.textContent = 'Target löschen';
+      del.textContent = 'Delete target';
       del.addEventListener('click', function () {
         state.targets.splice(i, 1);
         renderTargets();
@@ -236,7 +236,7 @@
       box.appendChild(card);
     });
     if (!state.targets.length) {
-      box.innerHTML = '<span class="muted" style="font-size:12.5px">Noch kein Target. Ohne Target kann das Dashboard nichts übersetzen.</span>';
+      box.innerHTML = '<span class="muted" style="font-size:12.5px">No target yet. Without one, the dashboard has nothing to translate.</span>';
     }
   }
 
@@ -263,7 +263,7 @@
 
     if (!data.ok) return;
     if (!data.matches.length) {
-      tags.innerHTML = '<span class="muted" style="font-size:12.5px">keine erkannt</span>';
+      tags.innerHTML = '<span class="muted" style="font-size:12.5px">none detected</span>';
       return;
     }
     data.matches.forEach(function (m) {
@@ -285,22 +285,22 @@
   // --- Kontingent -----------------------------------------------------------
   const quotaBtn = $('#btn-quota');
   quotaBtn.addEventListener('click', async function () {
-    const done = window.dl.busy(quotaBtn, 'Wird abgefragt …');
+    const done = window.dl.busy(quotaBtn, 'Querying …');
     const data = await window.dl.post('/api/usage', {});
     done();
 
     const updated = $('#quota-updated');
     if (!data.ok) {
-      updated.textContent = data.error || 'Abfrage fehlgeschlagen.';
+      updated.textContent = data.error || 'Query failed.';
       $('#quota-detail').hidden = true;
       return;
     }
     $('#quota-detail').hidden = false;
     $('#quota-fill').style.width = Math.min(data.percent, 100) + '%';
-    $('#quota-used').textContent = window.dl.fmt(data.used) + ' Zeichen verbraucht';
+    $('#quota-used').textContent = window.dl.fmt(data.used) + ' characters used';
     $('#quota-rest').textContent =
-      window.dl.fmt(data.remaining) + ' verbleibend · Limit ' + window.dl.fmt(data.limit);
-    updated.textContent = 'zuletzt: ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      window.dl.fmt(data.remaining) + ' remaining · limit ' + window.dl.fmt(data.limit);
+    updated.textContent = 'last: ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   });
 
   // --- API-Key --------------------------------------------------------------
@@ -311,10 +311,10 @@
     if (!input.value.trim()) {
       msg.hidden = false;
       msg.className = 'fielderr';
-      msg.textContent = 'Bitte einen Key eingeben.';
+      msg.textContent = 'Please enter a key.';
       return;
     }
-    const done = window.dl.busy(keyBtn, 'Speichert …');
+    const done = window.dl.busy(keyBtn, 'Saving …');
     const data = await window.dl.post('/api/apikey', { key: input.value });
     done();
 
@@ -322,12 +322,12 @@
     msg.className = data.ok ? 'fieldwarn' : 'fielderr';
     if (data.ok) {
       msg.style.color = 'var(--ok)';
-      msg.textContent = 'In die .env geschrieben. Seite neu laden für den Status.';
+      msg.textContent = 'Written to .env. Reload the page to refresh the status.';
       input.value = '';
       quotaBtn.disabled = false;
     } else {
       msg.style.color = '';
-      msg.textContent = data.error || 'Speichern fehlgeschlagen.';
+      msg.textContent = data.error || 'Saving failed.';
     }
   });
 
@@ -376,27 +376,82 @@
     msg.className = 'savemsg';
     msg.textContent = '';
 
-    const done = window.dl.busy(saveBtn, 'Speichert …');
-    const data = await window.dl.post('/api/settings', { config: collect() });
+    const payload = collect();
+    const done = window.dl.busy(saveBtn, 'Saving …');
+    const data = await window.dl.post('/api/settings', { config: payload });
     done();
 
     if (!data.ok) {
       msg.className = 'savemsg err';
-      msg.textContent = data.error || 'Speichern fehlgeschlagen.';
+      msg.textContent = data.error || 'Saving failed.';
       return;
     }
+    baseline = JSON.stringify(payload);
     msg.className = 'savemsg ok';
     msg.textContent = data.warnings && data.warnings.length
-      ? 'Gespeichert — mit ' + data.warnings.length + ' Hinweis(en).'
-      : 'Gespeichert.';
+      ? 'Saved — with ' + data.warnings.length + ' note(s).'
+      : 'Saved.';
 
     if (data.warnings && data.warnings.length) {
-      alert('Gespeichert, aber:\n\n' + data.warnings.join('\n'));
+      alert('Saved, but:\n\n' + data.warnings.join('\n'));
     }
   });
 
   $('#btn-reset').addEventListener('click', function () {
+    if (isDirty() && !confirm(LEAVE_MSG + '\n\nDiscard them?')) return;
+    leaving = true;
     location.reload();
+  });
+
+  // --- Ungespeicherte Aenderungen -------------------------------------------
+  // Der Vergleich laeuft ueber collect(), also genau ueber das, was auch
+  // gespeichert wuerde — kosmetische Aenderungen (Leerzeichen, Reihenfolge der
+  // Formality-Modi ohne Wirkung) zaehlen damit nicht als "dirty".
+  const LEAVE_MSG = 'You have unsaved changes. If you continue, they will be lost.';
+  let baseline = null;
+  let leaving = false;
+
+  function isDirty() {
+    return baseline !== null && JSON.stringify(collect()) !== baseline;
+  }
+
+  function refreshDirtyHint() {
+    const msg = $('#save-msg');
+    if (isDirty()) {
+      msg.className = 'savemsg warn';
+      msg.textContent = 'Unsaved changes';
+    } else if (msg.classList.contains('warn')) {
+      msg.className = 'savemsg';
+      msg.textContent = '';
+    }
+  }
+
+  document.addEventListener('input', refreshDirtyHint);
+  document.addEventListener('change', refreshDirtyHint);
+  document.addEventListener('click', refreshDirtyHint, true);
+
+  // Klick auf einen Navigationslink: eigener Dialog, weil er sagen kann, worum
+  // es geht. beforeunload bleibt als Netz fuer Reload, Zurueck und Tab-Schliessen.
+  document.addEventListener('click', function (e) {
+    if (leaving) return;
+    const link = e.target.closest('a[href]');
+    if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+
+    const href = link.getAttribute('href');
+    if (!href || href.charAt(0) === '#' || /^(mailto|tel):/i.test(href)) return;
+    if (!isDirty()) return;
+
+    if (!confirm(LEAVE_MSG + '\n\nLeave this page anyway?')) {
+      e.preventDefault();
+      return;
+    }
+    leaving = true; // sonst fragt beforeunload gleich noch einmal
+  });
+
+  window.addEventListener('beforeunload', function (e) {
+    if (leaving || !isDirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   // --- Start ----------------------------------------------------------------
@@ -410,4 +465,6 @@
   renderOverrides();
   renderTargets();
   runPlaceholderTest();
+
+  baseline = JSON.stringify(collect());
 })();
