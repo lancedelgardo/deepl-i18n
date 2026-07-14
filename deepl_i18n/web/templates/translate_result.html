@@ -2,10 +2,26 @@
 {% block content %}
 
 <a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Back to the dashboard</a>
-<h3 class="page-h">Translated <span class="t2">— {{ title }}</span></h3>
+<h3 class="page-h">{% if result.aborted %}Stopped{% else %}Translated{% endif %} <span class="t2">— {{ title }}</span></h3>
 <p class="page-sub">Billed for this run: <strong style="color: var(--text)">{{ result.total_billed|num }}</strong> characters.</p>
 
-{% if result.total_failures %}
+{% if result.aborted %}
+  {# Ohne diesen Block sieht ein auf halber Strecke abgebrochener Lauf aus wie ein
+     fertiger — die Sprachen, die nie an die Reihe kamen, tauchen unten schlicht nicht auf. #}
+  <div class="notice err">
+    <div class="ico">!</div>
+    <div>
+      <div class="nt">The run was stopped</div>
+      <div class="nm">
+        {{ result.aborted }}<br>
+        Everything translated up to that point <strong>was saved</strong>. Languages that were not
+        reached are untouched — fix the cause and run it again to continue where it stopped.
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{% if result.total_failures and not result.aborted %}
   {# Ein stiller Fehlschlag waere schlimmer als ein lauter: ohne diesen Block stuende
      hier nur "0 keys translated" und der Nutzer haette keine Ahnung, dass DeepL nichts
      geliefert hat. #}

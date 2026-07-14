@@ -15,7 +15,9 @@ import sys
 
 from . import __version__, console
 from .core import (
+    ApiError,
     ConfigError,
+    api_call,
     build_settings,
     check_translations,
     estimate,
@@ -405,9 +407,11 @@ def _cmd_glossary(args):
 
     from .core import build_glossary_entries, load_api_key
 
+    # api_call: macht aus einer deepl-Exception einen ApiError mit lesbarer Meldung —
+    # main() faengt ihn, statt dem Nutzer einen Traceback zu zeigen.
     if args.glossary_command == "list":
         translator = deepl.Translator(load_api_key())
-        glossaries = translator.list_glossaries()
+        glossaries = api_call(translator.list_glossaries)
         if not glossaries:
             print("No glossaries stored at DeepL.")
             return 0
@@ -419,15 +423,15 @@ def _cmd_glossary(args):
     if args.glossary_command == "delete":
         translator = deepl.Translator(load_api_key())
         if args.all:
-            glossaries = translator.list_glossaries()
+            glossaries = api_call(translator.list_glossaries)
             for g in glossaries:
-                translator.delete_glossary(g)
+                api_call(translator.delete_glossary, g)
             print(f"{len(glossaries)} glossary/glossaries deleted.")
             return 0
         if not args.id:
             print("ERROR: Provide a glossary ID or use --all.")
             return 1
-        translator.delete_glossary(args.id)
+        api_call(translator.delete_glossary, args.id)
         print(f"Glossary {args.id} deleted.")
         return 0
 
@@ -475,9 +479,13 @@ def main(argv=None):
     handler = _COMMANDS[args.command]
     try:
         return handler(args) or 0
-    except ConfigError as e:
+    except (ConfigError, ApiError) as e:
         print(f"ERROR: {e}")
         return 1
+    except KeyboardInterrupt:
+        # Abgebrochene Sprachen behalten ihre Datei; die laufende ist nicht geschrieben.
+        print("\nAborted. Already translated languages have been saved.")
+        return 130
 
 
 if __name__ == "__main__":

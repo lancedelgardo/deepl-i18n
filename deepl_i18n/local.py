@@ -156,6 +156,13 @@ def build_system_prompt(lang, batch=False):
     )
 
 
+class LocalModelError(Exception):
+    """Der lokale Server hat geantwortet, aber nicht so, wie er soll (kein JSON, andere
+    Struktur, leerer Body). Als Exception statt als KeyError/IndexError, damit die
+    Retry-Schleifen sie wie einen Netzwerkfehler behandeln koennen — sonst reisst eine
+    einzige krumme Antwort den ganzen Lauf mit Traceback ab."""
+
+
 def call_local_model(model, system_prompt, text):
     payload = {
         "model": model,
@@ -174,9 +181,17 @@ def call_local_model(model, system_prompt, text):
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
+        raw = resp.read().decode("utf-8", errors="replace")
+    try:
+        body = json.loads(raw)
+    except ValueError as e:
+        raise LocalModelError(f"no valid JSON from {BASE_URL}: {e}") from e
     _record_usage(body)
-    return body["choices"][0]["message"]["content"].strip()
+    try:
+        return body["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError, AttributeError) as e:
+        # z.B. ein 200er mit Error-Objekt im Body, oder ein Server mit anderem Schema.
+        raise LocalModelError(f"unexpected response from {BASE_URL}: {raw[:200]}") from e
 
 
 def translate_text_local(model, lang, source_text):
@@ -187,7 +202,7 @@ def translate_text_local(model, lang, source_text):
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             result = call_local_model(model, system_prompt, source_text)
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, LocalModelError) as e:
             last_error = str(e)
             if attempt < MAX_RETRIES:
                 time.sleep(RETRY_WAIT_SECONDS * attempt)
@@ -271,7 +286,7 @@ def translate_batch_local(model, lang, items):
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             raw = call_local_model(model, system_prompt, user_payload)
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, LocalModelError) as e:
             last_error = str(e)
             if attempt < MAX_RETRIES:
                 time.sleep(RETRY_WAIT_SECONDS * attempt)

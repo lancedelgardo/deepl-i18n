@@ -17,7 +17,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
 from .. import __version__, core
-from ..core import VALID_FORMALITY, VALID_MODEL_TYPES, ConfigError
+from ..core import VALID_FORMALITY, VALID_MODEL_TYPES, ApiError, ConfigError
 from ..formats import available_formats
 from . import config_store, docs, mcp_status
 
@@ -172,6 +172,9 @@ def create_app(config_path=None):
             )
         except ConfigError as e:
             return _error(str(e))
+        except ApiError as e:
+            # Kontingent leer, Key ungueltig, offline: eine Meldung, keine 500-Seite.
+            return _error(str(e), heading="DeepL is not reachable")
         return _page(
             "result", "translate_result.html", result=result, title=name, current_target=name, download_token=None
         )
@@ -217,6 +220,9 @@ def create_app(config_path=None):
             result = core.translate_target(sess["src"], sess["dir"], settings, api_key=api_key or None)
         except ConfigError as e:
             return _error(str(e))
+        except ApiError as e:
+            # Haeufigster Fall hier: ein falsch eingetippter Key im Wizard.
+            return _error(str(e), heading="DeepL is not reachable")
         return _page(
             "result",
             "translate_result.html",

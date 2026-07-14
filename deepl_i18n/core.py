@@ -11,17 +11,27 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 from dataclasses import dataclass, field
 
 import deepl
 
 from . import console, formats
-from .errors import ConfigError
+from .errors import ApiError, ConfigError
 
 MAX_RETRIES = 3
 RETRY_WAIT_SECONDS = 5
 CACHE_MAX_AGE_DAYS = 30
+
+# Fehler, nach denen jeder weitere Request identisch scheitert. Die deepl-SDK hat bei
+# Verbindungsproblemen intern bereits 5x mit exponentiellem Backoff wiederholt — wer
+# hier noch ankommt, ist nicht "kurz gestolpert", sondern hart raus.
+FATAL_API_ERRORS = (
+    deepl.QuotaExceededException,
+    deepl.AuthorizationException,
+    deepl.ConnectionException,
+)
 
 # --- Defaults ----------------------------------------------------------------
 # Diese Werte greifen nur, wenn die config.json den jeweiligen Schluessel NICHT
@@ -363,6 +373,36 @@ def remove_obsolete_keys(master, target):
     return {k: remove_obsolete_keys(master[k], target[k]) for k in target if k in master}
 
 
+def api_error_message(e):
+    """Uebersetzt eine deepl-Exception in einen Satz, den ein Mensch lesen kann."""
+    if isinstance(e, deepl.QuotaExceededException):
+        return "DeepL quota exhausted — no characters left. Check it with 'deepl-i18n usage'."
+    if isinstance(e, deepl.AuthorizationException):
+        return "DeepL rejected the API key — it is invalid or has been revoked."
+    if isinstance(e, deepl.ConnectionException):
+        # Der Originaltext ist die komplette urllib3/requests-Kette — mehrere Zeilen
+        # Rauschen, in denen die eine nuetzliche Information (Host/Proxy) untergeht.
+        return f"No connection to DeepL — the network seems to be down. ({_short(e)})"
+    if isinstance(e, deepl.TooManyRequestsException):
+        return "DeepL rate limit still active after several retries — please try again later."
+    return f"DeepL request failed: {_short(e)}"
+
+
+def _short(e, limit=120):
+    text = " ".join(str(e).split())
+    return text if len(text) <= limit else text[:limit].rstrip() + "..."
+
+
+def api_call(fn, *args, **kwargs):
+    """Fuehrt einen DeepL-Aufruf aus und macht aus jedem API-Fehler einen ApiError mit
+    lesbarer Meldung. Ohne das schlaegt eine deepl-Exception als roher Traceback durch —
+    im CLI als Stacktrace, in der Web-UI als nackte 500-Seite."""
+    try:
+        return fn(*args, **kwargs)
+    except deepl.DeepLException as e:
+        raise ApiError(api_error_message(e)) from e
+
+
 def load_supported_languages(translator, supported_lang_path):
     if os.path.exists(supported_lang_path):
         age_days = (time.time() - os.path.getmtime(supported_lang_path)) / 86400
@@ -372,7 +412,7 @@ def load_supported_languages(translator, supported_lang_path):
         else:
             print(f"  Language cache is {int(age_days)} days old — refreshing...")
 
-    langs = translator.get_target_languages()
+    langs = api_call(translator.get_target_languages)
     result = {lang.code: {"name": lang.name, "supports_formality": lang.supports_formality} for lang in langs}
     with open(supported_lang_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
@@ -391,7 +431,7 @@ def load_source_languages(translator, path):
             with open(path, encoding="utf-8") as f:
                 return json.load(f)
 
-    codes = sorted(lang.code.upper() for lang in translator.get_source_languages())
+    codes = sorted(lang.code.upper() for lang in api_call(translator.get_source_languages))
     with open(path, "w", encoding="utf-8") as f:
         json.dump(codes, f, indent=2)
     return codes
@@ -483,14 +523,17 @@ _GLOSSARY_LANGS = None
 
 
 def glossary_supported(translator, source_lang, target_lang):
-    """Prueft, ob DeepL fuer dieses Sprachpaar (Basis-Codes) Glossare unterstuetzt."""
+    """Prueft, ob DeepL fuer dieses Sprachpaar (Basis-Codes) Glossare unterstuetzt.
+    Wirft deepl.DeepLException weiter, wenn die Liste nicht abrufbar ist.
+
+    Gecacht wird NUR das Ergebnis eines erfolgreichen Abrufs: wuerde ein Timeout als
+    leere Menge im Cache landen, waere das Glossar fuer den Rest des Prozesses stumm
+    abgeschaltet — im langlebigen Web-Server bis zum Neustart. doNotTranslate-Begriffe
+    wuerden dann uebersetzt, ohne dass irgendwo ein Fehler auftaucht."""
     global _GLOSSARY_LANGS
     if _GLOSSARY_LANGS is None:
-        try:
-            pairs = translator.get_glossary_languages()
-            _GLOSSARY_LANGS = {(p.source_lang.upper(), p.target_lang.upper()) for p in pairs}
-        except Exception:
-            _GLOSSARY_LANGS = set()
+        pairs = translator.get_glossary_languages()
+        _GLOSSARY_LANGS = {(p.source_lang.upper(), p.target_lang.upper()) for p in pairs}
     return (_base_lang(source_lang), _base_lang(target_lang)) in _GLOSSARY_LANGS
 
 
@@ -502,35 +545,51 @@ def create_glossary_for_lang(translator, lang, settings):
     entries = build_glossary_entries(settings.glossary, lang)
     if not entries:
         return None, None
-    if not glossary_supported(translator, settings.source_lang, lang):
-        return None, (
-            f"  Note: DeepL does not support a glossary for "
-            f"{_base_lang(settings.source_lang)}->{_base_lang(lang)} — skipped."
-        )
     try:
+        if not glossary_supported(translator, settings.source_lang, lang):
+            return None, (
+                f"  Note: DeepL does not support a glossary for "
+                f"{_base_lang(settings.source_lang)}->{_base_lang(lang)} — skipped."
+            )
         glossary_obj = translator.create_glossary(
             f"deepl-i18n {_base_lang(settings.source_lang)}-{_base_lang(lang)}",
             source_lang=_base_lang(settings.source_lang),
             target_lang=_base_lang(lang),
             entries=entries,
         )
-        return glossary_obj, f"  Glossary active: {len(entries)} entries"
+    except FATAL_API_ERRORS as e:
+        # Kontingent leer / Key ungueltig / offline: nicht als "Glossar halt ohne" durchwinken —
+        # der Lauf wuerde erfolgreich aussehen, obwohl er gleich an jedem Key scheitert.
+        raise ApiError(api_error_message(e)) from e
     except Exception as e:
-        return None, f"  Warning: could not create glossary: {e}"
+        # Alles andere: ohne Glossar weiter, aber sichtbar. Der Lauf liefert dann
+        # uebersetzte doNotTranslate-Begriffe — das muss der Nutzer erfahren.
+        return None, f"  Warning: could not create glossary ({e}) — protected terms MAY BE TRANSLATED."
+    return glossary_obj, f"  Glossary active: {len(entries)} entries"
 
 
 def _batch_request(translator, wrapped_texts, base_args):
     """Uebersetzt eine Liste (bis 50) Texte in EINEM Request. Gibt
     (Liste maskierter Ergebnis-Strings, abgerechnete Zeichen) zurueck, oder
-    (None, 0) bei Totalausfall."""
+    (None, 0) bei Totalausfall — dann versucht der Aufrufer die Texte einzeln.
+
+    Wirft ApiError, wenn ein Einzel-Fallback zwecklos waere (Kontingent, Key, Verbindung,
+    dauerhaftes Rate-Limit). Der Aufrufer bricht dann ab, statt 50 weitere Requests in
+    denselben Fehler zu schicken."""
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             results = translator.translate_text(wrapped_texts, **base_args)
-        except deepl.TooManyRequestsException:
-            wait = RETRY_WAIT_SECONDS * attempt
+        except deepl.TooManyRequestsException as e:
+            if attempt == MAX_RETRIES:
+                raise ApiError(api_error_message(e)) from e
+            # Exponentiell (5s/10s), nicht linear — ein Rate-Limit wird nicht dadurch
+            # besser, dass man gleichmaessig weiterklopft.
+            wait = RETRY_WAIT_SECONDS * 2 ** (attempt - 1)
             print(f"\n  Rate limit — waiting {wait}s (attempt {attempt}/{MAX_RETRIES})...")
             time.sleep(wait)
             continue
+        except FATAL_API_ERRORS as e:
+            raise ApiError(api_error_message(e)) from e
         except Exception as e:
             print(f"\n  Batch translation failed: {e}")
             return None, 0
@@ -544,9 +603,11 @@ def _translate_one(translator, source_text, base_args, settings):
     """Uebersetzt einen einzelnen Text (Fallback fuer im Batch beschaedigte Keys).
     Gibt (text, warnung_oder_None, abgerechnete_zeichen) zurueck.
 
-    text ist None, wenn die Uebersetzung FEHLGESCHLAGEN ist (API-Fehler, Rate-Limit
-    erschoepft). Wichtig: nicht "" — ein leerer String waere eine gueltige Uebersetzung
-    und wuerde die vorhandene Uebersetzung in der Zieldatei ueberschreiben."""
+    text ist None, wenn die Uebersetzung FEHLGESCHLAGEN ist (API-Fehler). Wichtig:
+    nicht "" — ein leerer String waere eine gueltige Uebersetzung und wuerde die
+    vorhandene Uebersetzung in der Zieldatei ueberschreiben.
+
+    Wirft ApiError bei Fehlern, die auch jeden weiteren Key treffen wuerden."""
     wrapped = wrap_placeholders_with_tags(source_text, settings.placeholder_pattern)
     warn = None
     for attempt in range(1, MAX_RETRIES + 1):
@@ -554,9 +615,13 @@ def _translate_one(translator, source_text, base_args, settings):
             result = translator.translate_text(wrapped, **base_args)
             candidate = unmask_translated_placeholders(result.text)
             billed = getattr(result, "billed_characters", 0) or 0
-        except deepl.TooManyRequestsException:
-            time.sleep(RETRY_WAIT_SECONDS * attempt)
+        except deepl.TooManyRequestsException as e:
+            if attempt == MAX_RETRIES:
+                raise ApiError(api_error_message(e)) from e
+            time.sleep(RETRY_WAIT_SECONDS * 2 ** (attempt - 1))
             continue
+        except FATAL_API_ERRORS as e:
+            raise ApiError(api_error_message(e)) from e
         except Exception as e:
             return None, f"Error: {e}", 0
         warn = check_placeholder_integrity(source_text, candidate, settings.placeholder_pattern)
@@ -565,7 +630,7 @@ def _translate_one(translator, source_text, base_args, settings):
         if attempt < MAX_RETRIES:
             continue
         return candidate, warn, billed  # letzten Versuch mit Warnung behalten
-    return None, warn or "Error: rate limit — no attempt succeeded", 0
+    return None, warn, 0
 
 
 def translate_missing_batched(
@@ -594,6 +659,10 @@ def translate_missing_batched(
     Rueckgabe: dict full_key -> uebersetzter Text — NUR fuer erfolgreich uebersetzte Keys.
     Gescheiterte Keys fehlen im dict. apply_translations() faellt fuer sie auf den
     vorhandenen Wert der Zieldatei zurueck, statt ihn mit "" zu ueberschreiben.
+
+    Wirft ApiError, wenn die API hart ausfaellt (Kontingent, Key, Verbindung). Die bis
+    dahin uebersetzten Keys haengen als .partial am Fehler — sie sind bezahlt, der
+    Aufrufer schreibt sie noch, bevor er abbricht.
     """
     base_args = _build_translate_args(lang, supports_formality, settings, glossary)
 
@@ -602,36 +671,42 @@ def translate_missing_batched(
 
     text_translation = {}
     text_warning = {}
+    aborted = None
 
-    for i in range(0, len(unique_texts), DEEPL_BATCH_SIZE):
-        chunk = unique_texts[i : i + DEEPL_BATCH_SIZE]
-        wrapped = [wrap_placeholders_with_tags(t, settings.placeholder_pattern) for t in chunk]
-        raw, billed = _batch_request(translator, wrapped, base_args)
-        if stats is not None:
-            stats["billed"] = stats.get("billed", 0) + billed
+    try:
+        for i in range(0, len(unique_texts), DEEPL_BATCH_SIZE):
+            chunk = unique_texts[i : i + DEEPL_BATCH_SIZE]
+            wrapped = [wrap_placeholders_with_tags(t, settings.placeholder_pattern) for t in chunk]
+            raw, billed = _batch_request(translator, wrapped, base_args)
+            if stats is not None:
+                stats["billed"] = stats.get("billed", 0) + billed
 
-        for source_text, masked in zip(chunk, raw or [None] * len(chunk), strict=False):
-            if masked is None:
-                # ganzer Batch fehlgeschlagen -> Text einzeln versuchen
-                text, warn, one_billed = _translate_one(translator, source_text, base_args, settings)
-                if stats is not None:
-                    stats["billed"] = stats.get("billed", 0) + one_billed
-            else:
-                candidate = unmask_translated_placeholders(masked)
-                warn = check_placeholder_integrity(source_text, candidate, settings.placeholder_pattern)
-                if warn is None:
-                    text = candidate
-                else:
-                    # im Batch beschaedigt -> Text einzeln nachuebersetzen
+            for source_text, masked in zip(chunk, raw or [None] * len(chunk), strict=False):
+                if masked is None:
+                    # ganzer Batch fehlgeschlagen -> Text einzeln versuchen
                     text, warn, one_billed = _translate_one(translator, source_text, base_args, settings)
                     if stats is not None:
                         stats["billed"] = stats.get("billed", 0) + one_billed
+                else:
+                    candidate = unmask_translated_placeholders(masked)
+                    warn = check_placeholder_integrity(source_text, candidate, settings.placeholder_pattern)
+                    if warn is None:
+                        text = candidate
+                    else:
+                        # im Batch beschaedigt -> Text einzeln nachuebersetzen
+                        text, warn, one_billed = _translate_one(translator, source_text, base_args, settings)
+                        if stats is not None:
+                            stats["billed"] = stats.get("billed", 0) + one_billed
 
-            text_translation[source_text] = text  # None = fehlgeschlagen
-            text_warning[source_text] = warn
+                text_translation[source_text] = text  # None = fehlgeschlagen
+                text_warning[source_text] = warn
 
-            if on_advance:
-                on_advance()
+                if on_advance:
+                    on_advance()
+    except ApiError as e:
+        # Nicht sofort durchreichen: erst unten die schon uebersetzten Keys einsammeln,
+        # damit die bezahlten Zeichen nicht verloren gehen.
+        aborted = e
 
     # Uebersetzungen auf ALLE Keys verteilen; Warnungen/Fehler pro betroffenem Key
     translations = {}
@@ -641,11 +716,16 @@ def translate_missing_batched(
         if text is None:
             # Fehlgeschlagen: Key NICHT ins dict -> die Zieldatei behaelt ihren Wert.
             if failures is not None:
-                failures.append(f"{lang} / {full_key}: {warn or 'translation failed'}")
+                reason = warn or ("not reached — run aborted" if aborted else "translation failed")
+                failures.append(f"{lang} / {full_key}: {reason}")
             continue
         translations[full_key] = text
         if warn and warnings is not None:
             warnings.append(f"{lang} / {full_key}: {warn}")
+
+    if aborted is not None:
+        aborted.partial = translations
+        raise aborted
 
     return translations
 
@@ -678,7 +758,10 @@ def apply_translations(master, target, translations, prefix="", override=False):
 def print_usage(translator=None):
     if translator is None:
         translator = deepl.Translator(load_api_key())
-    api_usage = translator.get_usage()
+    try:
+        api_usage = translator.get_usage()
+    except deepl.DeepLException as e:
+        raise ApiError(api_error_message(e)) from e
 
     print("\n=== DeepL API usage (live) ===\n")
 
@@ -805,10 +888,13 @@ def estimate(input_path, output_dir, settings, lang_filter=None):
 
 
 def get_usage_info(translator=None):
-    """DeepL-Kontingent als strukturiertes dict (fuer MCP/Skripte)."""
+    """DeepL-Kontingent als strukturiertes dict (fuer MCP/Skripte). Kann ApiError werfen."""
     if translator is None:
         translator = deepl.Translator(load_api_key())
-    usage = translator.get_usage()
+    try:
+        usage = translator.get_usage()
+    except deepl.DeepLException as e:
+        raise ApiError(api_error_message(e)) from e
     if not usage.character.valid:
         return {"valid": False}
     used = usage.character.count
@@ -914,8 +1000,11 @@ def _translate_language(
     prog,
 ):
     """Uebersetzt EINE Sprache und schreibt die Datei. Gibt (ausgabezeilen, abgerechnete_zeichen,
-    fehler) zurueck. show_progress=True druckt sofort (mit Live-Balken); False puffert die Zeilen
-    (fuer den parallelen Modus, damit Ausgaben nicht ineinander laufen)."""
+    fehler, abbruchgrund_oder_None) zurueck. show_progress=True druckt sofort (mit Live-Balken);
+    False puffert die Zeilen (fuer den parallelen Modus, damit Ausgaben nicht ineinander laufen).
+
+    Ein Abbruchgrund heisst: die API ist hart ausgefallen, das Teilergebnis dieser Sprache ist
+    geschrieben, und der Aufrufer darf keine weitere Sprache mehr starten."""
     out = []
 
     def emit(line=""):
@@ -940,7 +1029,7 @@ def _translate_language(
         emit(f"\n{lang}: nothing to do")
         _backup_if_requested(output_path, backup)
         fmt.dump(cleaned, output_path, lang=lang)
-        return out, 0, []
+        return out, 0, [], None
 
     n_unique = len({text for _, text in missing})
     if n_unique < missing_count:
@@ -948,14 +1037,17 @@ def _translate_language(
     else:
         emit(f"\n{lang}: {missing_count} keys to translate...")
 
-    glossary_obj, note = create_glossary_for_lang(translator, lang, settings)
-    if note:
-        emit(note)
-
     stats = {"billed": 0}
     lang_warnings = []
     lang_failures = []
+    abort_reason = None
+    glossary_obj = None
+    translations = {}
     try:
+        glossary_obj, note = create_glossary_for_lang(translator, lang, settings)
+        if note:
+            emit(note)
+
         with prog.bar(lang, n_unique) as bar:
             translations = translate_missing_batched(
                 translator,
@@ -969,6 +1061,11 @@ def _translate_language(
                 on_advance=bar.advance,
                 failures=lang_failures,
             )
+    except ApiError as e:
+        # Harter API-Ausfall: die schon uebersetzten Keys sind bezahlt und werden unten
+        # ganz normal geschrieben. Nur weitermachen darf der Lauf nicht.
+        translations = e.partial
+        abort_reason = str(e)
     finally:
         if glossary_obj is not None:
             try:
@@ -976,11 +1073,21 @@ def _translate_language(
             except Exception:
                 pass
 
+    if abort_reason and not translations:
+        # Nichts gewonnen, also nichts anfassen. Wuerde hier geschrieben, entstuende eine
+        # brandneue Datei voller leerer Strings — schlimmer als gar keine.
+        emit(f"\n  ABORTED: {abort_reason}")
+        emit(f"  {output_path} was not written — no key could be translated.")
+        return out, stats["billed"], lang_failures, abort_reason
+
     translated_data = apply_translations(master_data, cleaned, translations, override=override)
     _backup_if_requested(output_path, backup)
     fmt.dump(translated_data, output_path, lang=lang)
 
-    if lang_failures:
+    if abort_reason:
+        emit(f"\n  ABORTED: {abort_reason}")
+        emit(f"  Saved: {output_path} ({len(translations)} of {missing_count} keys — the rest is unchanged)")
+    elif lang_failures:
         # Die gescheiterten Keys stehen NICHT in der Datei — der vorhandene Wert bleibt.
         emit(f"  Saved: {output_path} ({len(translations)} of {missing_count} keys)")
         emit(f"  {len(lang_failures)} key(s) FAILED and were left unchanged:")
@@ -997,7 +1104,7 @@ def _translate_language(
         if len(lang_warnings) > 20:
             emit(f"    ... and {len(lang_warnings) - 20} more")
 
-    return out, stats["billed"], lang_failures
+    return out, stats["billed"], lang_failures, abort_reason
 
 
 def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, override=False, backup=False, parallel=1):
@@ -1052,22 +1159,33 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
     total_billed = 0
     workers = min(parallel, len(todo)) if parallel > 1 else 1
 
+    abort_reason = None
+
     if workers > 1:
         # Glossar-Sprachliste einmal vorwaermen, damit der Cache nicht im Rennen steht
         if settings.glossary:
-            glossary_supported(translator, settings.source_lang, todo[0])
+            try:
+                glossary_supported(translator, settings.source_lang, todo[0])
+            except Exception:
+                pass  # nicht schlimm: jeder Thread fragt dann selbst nach
         console.msg(f"Parallel: {workers} languages at once\n", "muted")
         from concurrent.futures import ThreadPoolExecutor
 
+        # Faellt die API hart aus, brauchen die noch nicht gestarteten Sprachen es gar nicht
+        # erst zu versuchen. Bereits laufende bemerken denselben Fehler selbst und speichern
+        # ihr Teilergebnis.
+        abort_event = threading.Event()
         parallel_mode = "parallel" if console.USE_RICH else "off"
         with console.Progress(parallel_mode) as prog:
 
             def work(lang):
+                if abort_event.is_set():
+                    return [f"\n{lang}: skipped — run aborted"], 0, [], None
                 try:
                     # eigener Translator pro Thread (eigene HTTP-Session)
                     t = deepl.Translator(key)
                     sf = supported_languages[lang]["supports_formality"]
-                    return _translate_language(
+                    lines, billed, lang_failures, reason = _translate_language(
                         t,
                         lang,
                         master_data,
@@ -1081,21 +1199,25 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
                         show_progress=False,
                         prog=prog,
                     )
+                    if reason:
+                        abort_event.set()
+                    return lines, billed, lang_failures, reason
                 except Exception as e:
-                    return [f"\n{lang}: ERROR: {e}"], 0, [f"{lang}: {e}"]
+                    return [f"\n{lang}: ERROR: {e}"], 0, [f"{lang}: {e}"], None
 
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 results = list(ex.map(work, todo))  # Reihenfolge bleibt = todo
-        for lines, billed, lang_failures in results:
+        for lines, billed, lang_failures, reason in results:
             for line in lines:
                 print(line)
             total_billed += billed
             failures.extend(lang_failures)
+            abort_reason = abort_reason or reason
     else:
         with console.Progress("seq") as prog:
             for lang in todo:
                 sf = supported_languages[lang]["supports_formality"]
-                _, billed, lang_failures = _translate_language(
+                _, billed, lang_failures, reason = _translate_language(
                     translator,
                     lang,
                     master_data,
@@ -1111,10 +1233,16 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
                 )
                 total_billed += billed
                 failures.extend(lang_failures)
+                if reason:
+                    abort_reason = reason
+                    break  # jede weitere Sprache wuerde am selben Fehler scheitern
 
     # Ein Lauf, in dem Keys gescheitert sind, ist KEIN Erfolg — sonst laeuft er in CI
     # gruen durch, obwohl Uebersetzungen fehlen.
-    if failures:
+    if abort_reason:
+        console.msg(f"\nRUN ABORTED: {abort_reason}", "error")
+        console.msg("Everything translated up to that point was saved — rerun to continue.", "warn")
+    elif failures:
         console.msg(f"\nFinished with {len(failures)} FAILED key(s).", "error")
         console.msg("The affected keys were left unchanged — nothing was overwritten.", "warn")
     else:
@@ -1126,8 +1254,14 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
         for err in errors:
             console.msg(f"  - {err}", "warn")
 
-    print_usage(translator)
-    return 1 if (failures or errors) else 0
+    # Rein informativ — ein Netzwerkfehler hier darf einen ansonsten erfolgreichen Lauf
+    # (Dateien sind laengst geschrieben) nicht in einen Absturz verwandeln.
+    try:
+        print_usage(translator)
+    except ApiError as e:
+        console.msg(f"(Could not read the usage: {e})", "muted")
+
+    return 1 if (abort_reason or failures or errors) else 0
 
 
 def translate_target(input_path, output_dir, settings, lang_filter=None, override=False, backup=False, api_key=None):
@@ -1144,6 +1278,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
           ],
           "total_billed": int,
           "total_failures": int,   # Keys, die an der API gescheitert sind
+          "aborted": str | None,   # gesetzt, wenn die API hart ausfiel (Kontingent/Key/Netz)
         }
 
     Gescheiterte Keys werden NICHT geschrieben (die Zieldatei behaelt ihren Wert) und
@@ -1151,7 +1286,9 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
     api_key: optionaler DeepL-Key. Wird er uebergeben, gilt er NUR fuer diesen Aufruf
     (kein Schreiben in os.environ) — so leckt ein per Request eingegebener Key nicht in
     andere Aufrufe. Ohne api_key wird load_api_key() (env/.env) genutzt.
-    Kann ConfigError werfen (fehlende Datei/Verzeichnis/Key)."""
+
+    Kann ConfigError werfen (fehlende Datei/Verzeichnis/Key) und ApiError, wenn schon der
+    erste API-Kontakt scheitert (falscher Key, offline) — danach gibt es nichts zu retten."""
     if not os.path.exists(input_path):
         raise ConfigError(f"Master file not found: {input_path}")
     if not os.path.isdir(output_dir):
@@ -1171,6 +1308,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
     results = []
     total_billed = 0
     total_failures = 0
+    abort_reason = None
     for lang in languages:
         if lang not in supported:
             results.append({"lang": lang, "status": "unsupported"})
@@ -1204,11 +1342,13 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
             )
             continue
 
-        glossary_obj, _ = create_glossary_for_lang(translator, lang, settings)
         stats = {"billed": 0}
         warnings = []
         lang_failures = []
+        glossary_obj = None
+        translations = {}
         try:
+            glossary_obj, _ = create_glossary_for_lang(translator, lang, settings)
             translations = translate_missing_batched(
                 translator,
                 lang,
@@ -1220,6 +1360,10 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
                 stats=stats,
                 failures=lang_failures,
             )
+        except ApiError as e:
+            # Bezahlte Uebersetzungen noch schreiben, dann abbrechen.
+            translations = e.partial
+            abort_reason = str(e)
         finally:
             if glossary_obj is not None:
                 try:
@@ -1227,9 +1371,12 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
                 except Exception:
                     pass
 
-        translated_data = apply_translations(master_data, cleaned, translations, override=override)
-        _backup_if_requested(output_path, backup)
-        fmt.dump(translated_data, output_path, lang=lang)
+        # Abbruch ohne einen einzigen uebersetzten Key: nichts schreiben. Sonst entstuende
+        # eine neue Datei voller leerer Strings — schlimmer als gar keine.
+        if not (abort_reason and not translations):
+            translated_data = apply_translations(master_data, cleaned, translations, override=override)
+            _backup_if_requested(output_path, backup)
+            fmt.dump(translated_data, output_path, lang=lang)
 
         # Gescheiterte Keys stehen nicht im dict -> nicht als leere Uebersetzung anzeigen.
         pairs = [(fk, src, translations[fk]) for fk, src in missing if fk in translations]
@@ -1248,4 +1395,15 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
             }
         )
 
-    return {"languages": results, "total_billed": total_billed, "total_failures": total_failures}
+        if abort_reason:
+            break  # jede weitere Sprache wuerde am selben Fehler scheitern
+
+    return {
+        "languages": results,
+        "total_billed": total_billed,
+        "total_failures": total_failures,
+        # Gesetzt, wenn der Lauf hart abgebrochen wurde. Die Dateien der bis dahin
+        # uebersetzten Sprachen sind geschrieben; die UI muss das sichtbar machen,
+        # sonst sieht ein halber Lauf aus wie ein fertiger.
+        "aborted": abort_reason,
+    }

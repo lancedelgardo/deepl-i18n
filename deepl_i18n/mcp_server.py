@@ -17,6 +17,7 @@ import contextlib
 import io
 
 from .core import (
+    ApiError,
     ConfigError,
     build_settings,
     check_translations,
@@ -70,7 +71,7 @@ def deepl_usage(config: str | None = None) -> dict:
     """Queries the DeepL quota (used/limit/remaining/percent)."""
     try:
         return get_usage_info()
-    except ConfigError as e:
+    except (ConfigError, ApiError) as e:
         return {"error": str(e)}
 
 
@@ -82,16 +83,25 @@ def translate_missing(target: str, lang: str | None = None, config: str | None =
     lang: optional target language code (this language only).
     config: optional path to config.json.
     """
-    try:
-        settings, tgt = _resolve(target, config)
-    except ConfigError as e:
-        return {"error": str(e)}
     # run() druckt auf stdout — bei stdio-Transport der Protokollkanal. Umleiten.
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        code = run(
-            tgt["input_path"], tgt["output_dir"], settings, dry_run=False, lang_filter=lang.upper() if lang else None
-        )
+    try:
+        settings, tgt = _resolve(target, config)
+        with contextlib.redirect_stdout(buf):
+            code = run(
+                tgt["input_path"],
+                tgt["output_dir"],
+                settings,
+                dry_run=False,
+                lang_filter=lang.upper() if lang else None,
+            )
+    except ConfigError as e:
+        return {"error": str(e)}
+    except ApiError as e:
+        # Der Lauf bricht selbst sauber ab und schreibt Teilergebnisse; hier landet nur,
+        # was schon den ERSTEN API-Kontakt zerlegt (Key falsch, offline). Das Log dazu
+        # mitgeben — es sagt, wie weit er kam.
+        return {"error": str(e), "log": buf.getvalue()}
     return {"exit_code": code, "log": buf.getvalue()}
 
 
