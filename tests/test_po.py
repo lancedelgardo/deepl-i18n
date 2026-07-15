@@ -96,3 +96,14 @@ def test_po_target_inferred_from_header(tmp_path, monkeypatch, capsys):
     rc = gp.run_po(path, build_settings({"source_lang": "EN"}), "EN", None)
     assert rc == 0
     assert next(e for e in polib.pofile(path) if e.msgid == "Open").msgstr == "Open"
+
+
+def test_translate_po_does_not_mutate_settings(tmp_path):
+    # Regression Q5: translate_po_file darf die source_lang des uebergebenen settings-Objekts
+    # nicht ueberschreiben — es arbeitet auf einer Kopie.
+    settings = build_settings({"source_lang": "EN", "output_languages": ["FR"]})
+    po = polib.POFile()
+    po.append(polib.POEntry(msgid="hi", msgstr="salut"))  # schon uebersetzt -> nichts zu tun
+    supported = {"FR": {"supports_formality": False}}
+    gp.translate_po_file(None, po, str(tmp_path / "fr.po"), "DE", "FR", settings, supported, False, False)
+    assert settings.source_lang == "EN"  # nicht auf "DE" mutiert

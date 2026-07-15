@@ -1,7 +1,9 @@
 # Secrets / lokale Config nie ins Image
 .env
 apikey.txt
-config.json
+# Pattern deckt auch lokale Varianten ab (1config.json, myconfig.json ...);
+# config.example.json bleibt (endet nicht auf "config.json").
+*config.json
 
 # Build-/Umgebungs-Artefakte
 venv/

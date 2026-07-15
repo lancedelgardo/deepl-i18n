@@ -359,6 +359,15 @@ def translate_missing_batched(
     return translations
 
 
+def validate_base_url(url):
+    """Nur http/https zulassen. Sonst koennte eine base_url wie file:///... oder gopher://
+    urllib dazu bringen, lokale Dateien/andere Protokolle anzusprechen (SSRF) — relevant,
+    sobald die Web-UI nicht nur auf 127.0.0.1 laeuft. Gibt die URL zurueck oder wirft."""
+    if not re.match(r"^https?://", (url or "").strip(), re.IGNORECASE):
+        raise ConfigError(f"LLM base URL must start with http:// or https:// — got: {url!r}")
+    return url
+
+
 def set_endpoint(base_url=None, api_key=None):
     """Ueberschreibt Base-URL/API-Key des LLM-Endpoints zur Laufzeit.
 
@@ -368,7 +377,7 @@ def set_endpoint(base_url=None, api_key=None):
     lokalen Einzelnutzer ist das ausreichend."""
     global BASE_URL, API_KEY
     if base_url:
-        BASE_URL = base_url.rstrip("/")
+        BASE_URL = validate_base_url(base_url).rstrip("/")
     API_KEY = (api_key or "").strip()
 
 

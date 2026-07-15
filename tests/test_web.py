@@ -693,6 +693,25 @@ def test_links_between_readme_and_changelog_point_at_the_ui_routes():
     assert 'href="other.md"' in html  # fremde Links bleiben unangetastet
 
 
+def test_render_strips_active_html(monkeypatch):
+    pytest.importorskip("markdown")
+    # Python-Markdown sanitisiert nicht: rohes HTML im Quelltext (z.B. eine fremde
+    # README im Startverzeichnis) darf nicht aktiv werden.
+    src = (
+        "# Doc\n\n"
+        "<script>alert(1)</script>\n\n"
+        '<img src="local.png" onerror="alert(2)">\n\n'
+        '<a href="javascript:alert(3)">x</a>\n\n'
+        "<iframe src=\"evil\"></iframe>\n"
+    )
+    html, _, _ = docs.render(src)
+    lowered = html.lower()
+    assert "<script" not in lowered
+    assert "onerror" not in lowered
+    assert "javascript:" not in lowered
+    assert "<iframe" not in lowered
+
+
 def test_render_falls_back_to_plain_text_without_markdown(monkeypatch):
     import builtins
 
@@ -722,3 +741,19 @@ def test_mcp_tools_flag_the_costly_one(project):
     tools = {t["name"]: t for t in mcp_status.tools()}
     assert tools["translate_missing"]["costly"] is True
     assert tools["dry_run_estimate"]["costly"] is False
+
+
+# --- Host-Header / DNS-Rebinding ---------------------------------------------
+
+
+def test_rejects_foreign_host_header():
+    # Auf Loopback wird eine fremde Domain im Host-Header abgewiesen (DNS-Rebinding-Schutz).
+    client = create_app().test_client()
+    assert client.get("/", headers={"Host": "evil.example.com"}).status_code == 403
+    assert client.get("/", headers={"Host": "127.0.0.1:8765"}).status_code == 200
+
+
+def test_foreign_host_allowed_when_bound_non_loopback():
+    # Bei bewusster Bindung an 0.0.0.0 greift der Host-Check nicht (LAN-Nutzung erlaubt).
+    client = create_app(host="0.0.0.0").test_client()
+    assert client.get("/", headers={"Host": "myhost.local"}).status_code == 200

@@ -3,7 +3,10 @@ apikey.txt
 .env
 
 # Local machine config (paths, project context). Ship config.example.json instead.
-config.json
+# Pattern deckt auch lokale Varianten ab (z.B. 1config.json, myconfig.json) — nur
+# config.example.json (endet nicht auf "config.json") bleibt trackbar.
+*config.json
+!config.example.json
 
 # DeepL language-support cache (written into output dirs / cwd)
 supported_languages.json

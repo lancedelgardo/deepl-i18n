@@ -33,9 +33,16 @@ class JsonFormat(Format):
     def load(self, path):
         with open(path, encoding="utf-8") as f:
             try:
-                return json.load(f)
+                data = json.load(f)
             except json.JSONDecodeError as e:
                 raise ConfigError(f"Invalid JSON ({path}): {e}")
+            except RecursionError:
+                # Tief verschachteltes JSON (z.B. [[[[...]]]]) als sauberer Fehler,
+                # nicht als ungefangener Absturz — sonst ist es ein DoS-Vektor.
+                raise ConfigError(f"JSON is nested too deeply ({path}).")
+        if not isinstance(data, dict):
+            raise ConfigError(f"JSON file is not an object (key->value): {path}")
+        return data
 
     def dump(self, data, path, lang=None):
         with open(path, "w", encoding="utf-8") as f:
@@ -153,11 +160,15 @@ def _escape_properties_value(text):
 
 def _escape_properties_key(text):
     out = []
-    for c in text:
+    for idx, c in enumerate(text):
         if c in "=: \t\\":
             out.append("\\" + (c if c not in "\t" else "t"))
         elif c == "\n":
             out.append("\\n")
+        elif c in "#!" and idx == 0:
+            # Fuehrendes # / ! escapen, sonst liest der Loader die Zeile als Kommentar
+            # und der Key geht beim Reload verloren.
+            out.append("\\" + c)
         else:
             out.append(c)
     return "".join(out)
@@ -243,8 +254,26 @@ _STRINGS_ENTRY = re.compile(r'"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;'
 _STRINGS_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
+_STRINGS_UNESCAPE = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+
+
 def _unescape_strings(text):
-    return text.replace('\\"', '"').replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\")
+    # Zeichenweise, NICHT per verketteter .replace(): sonst wird ein escaptes Backslash
+    # (`\\`) falsch dekodiert, wenn direkt ein n/t folgt (`\\n` -> Backslash + echter
+    # Zeilenumbruch statt Backslash + "n"). Das korrumpierte Werte, die das Tool selbst
+    # geschrieben hatte.
+    out = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text):
+            nxt = text[i + 1]
+            out.append(_STRINGS_UNESCAPE.get(nxt, nxt))
+            i += 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def _escape_strings(text):
@@ -296,6 +325,8 @@ class ArbFormat(Format):
                 data = json.load(f)
             except json.JSONDecodeError as e:
                 raise ConfigError(f"Invalid ARB/JSON ({path}): {e}")
+        if not isinstance(data, dict):
+            raise ConfigError(f"ARB file is not an object (key->value): {path}")
         # Nur uebersetzbare Keys (kein @@locale, keine @key-Metadaten)
         return {k: v for k, v in data.items() if not k.startswith("@")}
 

@@ -202,7 +202,7 @@
   <button class="btn" type="button" id="btn-save">Save</button>
 </div>
 
-<script id="settings-state" type="application/json">{{ state_json|safe }}</script>
+<script id="settings-state" type="application/json">{{ state|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}

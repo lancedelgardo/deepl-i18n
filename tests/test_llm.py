@@ -1,6 +1,27 @@
 """OpenAI-kompatibler LLM-Client — Auth-Header-Logik (offline)."""
 
+import pytest
+
 import deepl_i18n.local as local
+from deepl_i18n.errors import ConfigError
+
+
+def test_validate_base_url_accepts_http():
+    assert local.validate_base_url("http://localhost:1234") == "http://localhost:1234"
+    assert local.validate_base_url("https://api.example.com")
+
+
+@pytest.mark.parametrize("bad", ["file:///etc/passwd", "gopher://x", "ftp://x", "localhost:1234", ""])
+def test_validate_base_url_rejects_non_http(bad):
+    # SSRF-Schutz: nur http/https, sonst koennte urllib file:// o.ae. ansprechen.
+    with pytest.raises(ConfigError):
+        local.validate_base_url(bad)
+
+
+def test_set_endpoint_rejects_non_http(monkeypatch):
+    monkeypatch.setattr(local, "BASE_URL", "http://localhost:1234")
+    with pytest.raises(ConfigError):
+        local.set_endpoint("file:///etc/passwd", "")
 
 
 def test_auth_header_present_with_key(monkeypatch):

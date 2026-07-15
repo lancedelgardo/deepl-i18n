@@ -198,3 +198,51 @@ def test_detect_unknown_extension_raises():
 def test_get_format_unknown_raises():
     with pytest.raises(ConfigError):
         formats.get_format_by_name("bogus")
+
+
+def test_strings_backslash_before_n_roundtrip(tmp_path):
+    # Regression F1: ein literaler Backslash direkt vor 'n'/'t' darf beim Zuruecklesen
+    # NICHT in einen echten Zeilenumbruch/Tab umschlagen. Frueher zerstoerte das die
+    # Werte, die das Tool selbst geschrieben hatte.
+    fmt = formats.get_format_by_name("strings")
+    data = {"path": r"C:\new\tab", "ok": "plain"}
+    p = tmp_path / "en.strings"
+    fmt.dump(data, str(p))
+    assert fmt.load(str(p)) == data
+
+
+def test_json_non_dict_root_raises(tmp_path):
+    # Regression F2: ein Top-Level-Array/Skalar ist kein gueltiges i18n-Objekt.
+    fmt = formats.get_format_by_name("json")
+    p = tmp_path / "en.json"
+    p.write_text('["a", "b"]', encoding="utf-8")
+    with pytest.raises(ConfigError):
+        fmt.load(str(p))
+
+
+def test_arb_non_dict_root_raises(tmp_path):
+    # Regression F2: frueher AttributeError statt sauberer ConfigError.
+    fmt = formats.get_format_by_name("arb")
+    p = tmp_path / "en.arb"
+    p.write_text("42", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        fmt.load(str(p))
+
+
+def test_json_deeply_nested_raises_configerror(tmp_path):
+    # Regression F5: tiefe Verschachtelung -> sauberer ConfigError statt RecursionError-Absturz.
+    fmt = formats.get_format_by_name("json")
+    p = tmp_path / "en.json"
+    p.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+    with pytest.raises(ConfigError):
+        fmt.load(str(p))
+
+
+def test_properties_key_with_leading_comment_char_roundtrip(tmp_path):
+    # Regression F3: ein Key, der mit # oder ! beginnt, darf beim Reload nicht als
+    # Kommentar verschwinden — er wird beim Dump escaped.
+    fmt = formats.get_format_by_name("properties")
+    data = {"#hash": "one", "!bang": "two", "normal": "three"}
+    p = tmp_path / "en.properties"
+    fmt.dump(data, str(p))
+    assert fmt.load(str(p)) == data

@@ -4,8 +4,8 @@ Startet nur auf 127.0.0.1 (nicht im Netz erreichbar). API-Key und Dateien bleibe
 Aufruf ueber das CLI: deepl-i18n serve
 """
 
+import atexit
 import io
-import json
 import os
 import secrets
 import shutil
@@ -35,6 +35,36 @@ _JOBS = {}
 # zwei parallele Browser-Tabs sich nicht die Endpoints ueberschreiben, wird jede lokale
 # Uebersetzung serialisiert. Fuer einen Einzelnutzer auf 127.0.0.1 genuegt das.
 _LOCAL_LOCK = threading.Lock()
+
+# Jeder Upload legt ein Temp-Verzeichnis (mkdtemp) mit der Quelldatei + Ausgaben an. Ohne
+# Deckel wuerden _SESSIONS/_JOBS und die Temp-Verzeichnisse ueber die Serverlaufzeit
+# unbegrenzt wachsen (Speicher + Platte + zurueckgebliebene hochgeladene Dateien). Wir
+# halten deshalb nur die juengsten N Sessions und raeumen den Rest weg; beim Beenden
+# wird alles entfernt.
+_MAX_SESSIONS = 20
+
+
+def _prune_sessions():
+    """Aeltere Sessions ueber dem Limit entfernen (Temp-Verzeichnis loeschen). Eine
+    Session mit noch LAUFENDEM Job wird uebersprungen, damit ein aktiver Lauf nicht unter
+    sich weggeraeumt wird. dict-Reihenfolge = Einfuege-/Alter-Reihenfolge (aeltester zuerst)."""
+    removable = [t for t in _SESSIONS if _JOBS.get(t, {}).get("status") != "running"]
+    for token in removable:
+        if len(_SESSIONS) <= _MAX_SESSIONS:
+            break
+        sess = _SESSIONS.pop(token, None)
+        _JOBS.pop(token, None)
+        if isinstance(sess, dict):
+            shutil.rmtree(sess.get("dir", ""), ignore_errors=True)
+
+
+@atexit.register
+def _cleanup_sessions():
+    """Beim Beenden alle Temp-Verzeichnisse entfernen — sonst bleiben hochgeladene
+    Dateien und Uebersetzungen im System-Temp liegen."""
+    for sess in list(_SESSIONS.values()):
+        if isinstance(sess, dict):
+            shutil.rmtree(sess.get("dir", ""), ignore_errors=True)
 
 
 def _active_job():
@@ -85,10 +115,16 @@ def _num(n):
         return n
 
 
-def create_app(config_path=None):
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def create_app(config_path=None, host="127.0.0.1"):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # 8 MB Upload-Limit
     app.config["DEEPL_I18N_CONFIG"] = config_path
+    # Laeuft der Server auf Loopback, erzwingen wir unten einen passenden Host-Header
+    # (DNS-Rebinding-Schutz). Bei bewusster Bindung an 0.0.0.0/ein LAN-Interface entfaellt das.
+    app.config["DEEPL_I18N_LOOPBACK"] = host in _LOOPBACK_HOSTS
     app.jinja_env.filters["num"] = _num
 
     def _cfg():
@@ -129,6 +165,20 @@ def create_app(config_path=None):
 
     def _error(message, heading=None, back_url=None, back_label=None):
         return _page("error", "error.html", message=message, heading=heading, back_url=back_url, back_label=back_label)
+
+    @app.before_request
+    def _block_foreign_host():
+        """DNS-Rebinding-Schutz: laeuft der Server auf Loopback, darf der Host-Header nur
+        localhost/127.0.0.1/::1 sein. Eine fremde Domain, die per Rebinding auf 127.0.0.1
+        zeigt, traegt ihren EIGENEN Namen im Host-Header — den weisen wir ab, damit eine
+        beliebige Webseite die lokale UI nicht ueber den Umweg fernsteuern kann. Bei
+        bewusster Bindung an ein Nicht-Loopback-Interface (--host 0.0.0.0) greift das nicht."""
+        if not app.config.get("DEEPL_I18N_LOOPBACK"):
+            return None
+        hostname = (urlparse("//" + request.host).hostname or "").lower()
+        if hostname not in _LOOPBACK_HOSTS:
+            return jsonify({"ok": False, "error": "Rejected: unexpected Host header."}), 403
+        return None
 
     @app.before_request
     def _block_cross_origin():
@@ -280,6 +330,7 @@ def create_app(config_path=None):
             return _error("No file uploaded.")
 
         _SESSIONS[token] = {"dir": workdir, "src": src_path, "form": dict(request.form)}
+        _prune_sessions()  # aeltere Uploads wegraeumen, damit Temp/Speicher nicht unbegrenzt waechst
         engine = request.form.get("engine", "deepl")
         try:
             settings = _upload_settings(request.form)
@@ -459,7 +510,10 @@ def create_app(config_path=None):
             "settings",
             "settings.html",
             cfg=view,
-            state_json=json.dumps(state, ensure_ascii=False),
+            # Als dict uebergeben und im Template mit |tojson serialisieren: Flasks tojson
+            # escaped < > & ' (als \uXXXX), sodass ein Config-Wert mit "</script>" nicht aus
+            # dem <script>-Tag ausbrechen kann. json.dumps allein tut das NICHT.
+            state=state,
             config_file=path,
             config_exists=os.path.exists(path),
             config_error=config_error,
@@ -628,7 +682,7 @@ def _translate_local(sess, settings, api_key, on_advance=None, cancel_check=None
 
 
 def serve(host="127.0.0.1", port=8765, config_path=None, open_browser=True):
-    app = create_app(config_path)
+    app = create_app(config_path, host=host)
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(
             f"WARNING: The web UI binds to {host} and is therefore reachable over the network.\n"

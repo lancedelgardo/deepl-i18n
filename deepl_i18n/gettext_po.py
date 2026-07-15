@@ -14,6 +14,7 @@ Optionales Extra: pip install deepl-i18n[po]  (polib).
 """
 
 import os
+from dataclasses import replace
 
 import deepl
 
@@ -65,7 +66,10 @@ def translate_po_file(translator, po, path, source_lang, target_lang, settings, 
         result["status"] = "unsupported"
         return result
 
-    settings.source_lang = source_lang  # fuer den DeepL-Call
+    # Lokale KOPIE mit der Quellsprache dieses Laufs, statt das uebergebene settings-Objekt
+    # zu mutieren: der Aufrufer (und ein evtl. paralleler Nutzer desselben Objekts) sieht
+    # sonst eine fremde source_lang. replace() erzeugt eine flache Kopie des Dataclass.
+    settings = replace(settings, source_lang=source_lang)
     supports_formality = supported[target_lang]["supports_formality"]
 
     todo = [e for e in po if _entry_needs(e, override)]
@@ -163,11 +167,18 @@ def run_po(path, settings, source_lang, target_lang=None, override=False, backup
     all_warnings = []
     all_failures = []
     for f in files:
-        po = polib.pofile(f)
+        name = os.path.basename(f)
+        try:
+            po = polib.pofile(f)
+        except Exception as e:  # noqa: BLE001 — eine kaputte Datei darf nicht den Lauf killen
+            # Konsistent mit dem sonstigen per-Eintrag-Failure-Handling: melden,
+            # als Fehlschlag vermerken (Exit != 0), aber die restlichen Dateien laufen weiter.
+            print(f"  {name}: could not be parsed — skipped ({e})")
+            all_failures.append(f"{name}: parse error ({e})")
+            continue
         tlang = _infer_target_lang(po, f, target_lang)
         res = translate_po_file(translator, po, f, source_lang, tlang, settings, supported, override, backup)
 
-        name = os.path.basename(f)
         if res["status"] == "unsupported":
             print(f"  {name} [{tlang}]: not supported by DeepL — skipped")
         elif res["status"] == "nothing":

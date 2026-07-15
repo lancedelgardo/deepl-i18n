@@ -96,8 +96,25 @@ def render(text):
     converter = md.Markdown(extensions=MARKDOWN_EXTENSIONS, output_format="html")
     html = converter.convert(text)
     toc = getattr(converter, "toc", "") or ""
-    html = _strip_remote_images(_external_links_new_tab(_local_doc_links(html)))
-    return html, toc, None
+    # Python-Markdown sanitisiert NICHT — rohes HTML im Quelltext geht 1:1 durch. Wird das
+    # Tool in einem Verzeichnis mit fremder README/CHANGELOG gestartet, waere ein
+    # <script>/onload= darin sonst aktiv. Vor den uebrigen Transforms entschaerfen.
+    html = _sanitize(_strip_remote_images(_external_links_new_tab(_local_doc_links(html))))
+    return html, _sanitize(toc), None
+
+
+# Nicht vollstaendig (regexbasiert, kein DOM-Parser) — aber deckt die ueblichen
+# aktiven Vektoren ab: Skript-/Einbettungs-Tags, Inline-Event-Handler, javascript:-URLs.
+_ACTIVE_TAGS = re.compile(r"<\s*/?\s*(script|iframe|object|embed|link|meta|base|form)\b[^>]*>", re.IGNORECASE)
+_EVENT_HANDLER = re.compile(r"""\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
+_JS_URI = re.compile(r"""((?:href|src)\s*=\s*)("|')\s*javascript:[^"']*(\2)""", re.IGNORECASE)
+
+
+def _sanitize(html):
+    html = _ACTIVE_TAGS.sub("", html)
+    html = _EVENT_HANDLER.sub("", html)
+    html = _JS_URI.sub(r"\1\2#\2", html)
+    return html
 
 
 # README.md <-> CHANGELOG.md verlinken sich gegenseitig. Auf GitHub stimmen diese Pfade,

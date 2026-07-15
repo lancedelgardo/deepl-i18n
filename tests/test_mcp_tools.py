@@ -54,21 +54,45 @@ def test_estimate_lang_filter(tmp_path):
     assert set(r["per_language"]) == {"FR"}
 
 
-def test_mcp_dry_run_estimate(tmp_path):
+def test_mcp_dry_run_estimate(tmp_path, monkeypatch):
     cfg = _setup(tmp_path)
+    monkeypatch.chdir(tmp_path)  # tmp_path = Arbeitsverzeichnis des Servers (Containment-Root)
     r = M.dry_run_estimate("app", config=cfg)
     assert r["total_missing_keys"] == 2
     assert r["per_language"]["DE"]["chars"] == len("Bye") + len("See you")
 
 
-def test_mcp_check_integrity(tmp_path):
+def test_mcp_check_integrity(tmp_path, monkeypatch):
     cfg = _setup(tmp_path)
+    monkeypatch.chdir(tmp_path)
     r = M.check_integrity("app", config=cfg)
     assert r["ok"] is False
     assert any("missing/empty" in i for i in r["issues"])
 
 
-def test_mcp_unknown_target_returns_error(tmp_path):
+def test_mcp_unknown_target_returns_error(tmp_path, monkeypatch):
     cfg = _setup(tmp_path)
+    monkeypatch.chdir(tmp_path)
     r = M.dry_run_estimate("nope", config=cfg)
     assert "error" in r
+
+
+def test_mcp_rejects_output_dir_outside_root(tmp_path, monkeypatch):
+    # Containment: ein output_dir ausserhalb des Arbeitsverzeichnisses wird abgelehnt —
+    # so kann ein prompt-injizierter Agent "uebersetzen" nicht in ein fremdes Verzeichnis
+    # (z.B. einen Autostart-Ordner) umbiegen.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "en.json").write_text(json.dumps({"a": "Hi"}), encoding="utf-8")
+    cfg = {
+        "source_lang": "EN",
+        "output_languages": ["DE"],
+        "targets": {"app": {"input_path": str(project / "en.json"), "output_dir": str(outside)}},
+    }
+    (project / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    monkeypatch.chdir(project)
+    r = M.dry_run_estimate("app", config=str(project / "config.json"))
+    assert "error" in r
+    assert "outside" in r["error"].lower()

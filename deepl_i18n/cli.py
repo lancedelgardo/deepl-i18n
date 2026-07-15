@@ -275,7 +275,8 @@ def _cmd_usage(args):
 
 def _apply_llm_overrides(args, local_mod):
     if getattr(args, "base_url", None):
-        local_mod.BASE_URL = args.base_url
+        # http(s)-only (SSRF-Schutz), gleiche Pruefung wie im Web-Pfad set_endpoint().
+        local_mod.BASE_URL = local_mod.validate_base_url(args.base_url).rstrip("/")
     if getattr(args, "api_key", None):
         local_mod.API_KEY = args.api_key
 
