@@ -211,6 +211,65 @@ def test_upload_language_suggestions_show_the_name(project):
     assert '<option value="DE">' in html  # Wert ist der reine Code
 
 
+def test_translate_error_offers_back_to_upload(tmp_path, monkeypatch):
+    # Kein DeepL-Key -> Fehlerseite. Sie muss zurueck zum Upload fuehren (mit Token,
+    # damit Datei + Eingaben erhalten bleiben), nicht nur ins Dashboard.
+    from deepl_i18n.web import app as appmod
+
+    def _no_key():
+        raise ConfigError("Kein DeepL API-Key gefunden.")
+
+    monkeypatch.setattr(appmod.core, "load_api_key", _no_key)
+
+    client = create_app().test_client()
+    data = {"file": (io.BytesIO(b'{"a": "Hi"}'), "en.json"), "source_lang": "EN", "target_langs": "DE"}
+    est = client.post("/upload/estimate", data=data, content_type="multipart/form-data")
+    token = re.search(rb'name="token" value="([0-9a-f]+)"', est.data).group(1).decode()
+
+    client.post("/upload/translate", data={"token": token})
+    assert _wait_done(client, token)["status"] == "error"
+
+    html = client.get(f"/upload/result/{token}").data.decode()
+    assert "Back to the upload" in html
+    assert f"/upload?token={token}" in html  # Token erhaelt Datei + Eingaben
+
+
+def test_cancel_stops_the_run_and_keeps_partial(tmp_path, monkeypatch):
+    # Ein Cancel am Batch-/Sprach-Rand stoppt den Lauf; das bis dahin Uebersetzte bleibt.
+    import time as _t
+
+    class SlowTranslator(FakeTranslator):
+        # Genug Verzoegerung pro Sprache, dass das Cancel zuverlaessig mitten im Lauf landet.
+        def translate_text(self, text, **kwargs):
+            _t.sleep(0.15)
+            return super().translate_text(text, **kwargs)
+
+    monkeypatch.setattr(core, "load_api_key", lambda: "key")
+    monkeypatch.setattr(core.deepl, "Translator", SlowTranslator)
+    monkeypatch.setattr(
+        core, "load_supported_languages", lambda t, p: {c: {"supports_formality": True} for c in ("DE", "FR", "ES")}
+    )
+
+    client = create_app().test_client()
+    data = {
+        "file": (io.BytesIO(b'{"a": "One", "b": "Two"}'), "en.json"),
+        "source_lang": "EN",
+        "target_langs": "DE, FR, ES",
+    }
+    est = client.post("/upload/estimate", data=data, content_type="multipart/form-data")
+    token = re.search(rb'name="token" value="([0-9a-f]+)"', est.data).group(1).decode()
+
+    client.post("/upload/translate", data={"token": token})
+    client.post(f"/upload/cancel/{token}")  # sofort abbrechen -> stoppt vor der 3. Sprache
+    final = _wait_done(client, token)
+    assert final["status"] == "done"  # sauber beendet, kein Fehler
+
+    html = client.get(f"/upload/result/{token}").data.decode()
+    assert "cancelled" in html.lower()  # als "Stopped/cancelled" gekennzeichnet
+    # Nicht alle 3 Sprachen kamen dran (mindestens eine wurde uebersprungen)
+    assert final["done"] < final["total"]
+
+
 def test_count_missing_units_matches_unique_texts(tmp_path):
     from deepl_i18n.core import build_settings, count_missing_units
 

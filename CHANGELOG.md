@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- The upload progress page has a **Cancel** button. Cancelling stops at the next batch
+  boundary, keeps everything translated up to that point, and shows the partial result as
+  "Stopped" (with DeepL, the characters already spent are not wasted).
+- When a translation fails (e.g. no DeepL key), the error page now offers **"Back to the
+  upload"** — which returns to a pre-filled form with the file still loaded — instead of only
+  a link to the dashboard that lost everything you had entered.
 - The upload wizard now translates in the **background with a real progress bar** instead of
   a single blocking request whose only feedback was a button spinner. Clicking "Translate now"
   goes to a progress page that fills key by key; the run keeps going if you navigate away, and

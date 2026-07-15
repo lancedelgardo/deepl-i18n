@@ -14,7 +14,10 @@
     <span class="prog-count" id="prog-count">0 / {{ total }}</span>
   </div>
   <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width: 0%"></div></div>
-  <p class="engine-note" id="prog-note" style="margin-top: 14px">Working…</p>
+  <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 14px">
+    <p class="engine-note" id="prog-note" style="margin: 0">Working…</p>
+    <button type="button" class="btn btn-ghost btn-sm" id="prog-cancel">Cancel</button>
+  </div>
 </div>
 
 <script>
@@ -26,6 +29,15 @@
     var count = document.getElementById('prog-count');
     var label = document.getElementById('prog-label');
     var note = document.getElementById('prog-note');
+
+    var cancelBtn = document.getElementById('prog-cancel');
+    cancelBtn.addEventListener('click', function () {
+      cancelBtn.disabled = true;
+      cancelBtn.textContent = 'Cancelling…';
+      note.textContent = 'Stopping after the current batch — already translated keys are kept.';
+      fetch('/upload/cancel/' + token, { method: 'POST' });
+      // Der Poll unten faengt den Uebergang auf "done" (abgebrochen) ab und leitet weiter.
+    });
 
     function poll() {
       fetch('/upload/status/' + token, { headers: { 'Accept': 'application/json' } })

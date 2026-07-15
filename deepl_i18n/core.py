@@ -648,6 +648,7 @@ def translate_missing_batched(
     stats=None,
     on_advance=None,
     failures=None,
+    cancel_check=None,
 ):
     """Uebersetzt alle fehlenden Keys in Batches (bis 50 pro Request).
 
@@ -679,6 +680,10 @@ def translate_missing_batched(
 
     try:
         for i in range(0, len(unique_texts), DEEPL_BATCH_SIZE):
+            # Kooperativer Abbruch am Batch-Rand (ein laufender Request wird nicht
+            # unterbrochen). Reuse der Abbruch-Maschinerie: partial wird gespeichert.
+            if cancel_check and cancel_check():
+                raise ApiError("You cancelled the run — everything translated so far was saved.")
             chunk = unique_texts[i : i + DEEPL_BATCH_SIZE]
             wrapped = [wrap_placeholders_with_tags(t, settings.placeholder_pattern) for t in chunk]
             raw, billed = _batch_request(translator, wrapped, base_args)
@@ -1297,7 +1302,15 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
 
 
 def translate_target(
-    input_path, output_dir, settings, lang_filter=None, override=False, backup=False, api_key=None, on_advance=None
+    input_path,
+    output_dir,
+    settings,
+    lang_filter=None,
+    override=False,
+    backup=False,
+    api_key=None,
+    on_advance=None,
+    cancel_check=None,
 ):
     """Strukturierte Uebersetzung fuer UI/programmatische Nutzung: schreibt die Dateien und
     gibt ein Ergebnis-dict zurueck (KEIN Print, kein Live-Balken). Reihenfolge wie run(),
@@ -1397,9 +1410,10 @@ def translate_target(
                 stats=stats,
                 failures=lang_failures,
                 on_advance=on_advance,
+                cancel_check=cancel_check,
             )
         except ApiError as e:
-            # Bezahlte Uebersetzungen noch schreiben, dann abbrechen.
+            # Bezahlte Uebersetzungen noch schreiben, dann abbrechen (auch bei Cancel).
             translations = e.partial
             abort_reason = str(e)
         finally:

@@ -313,11 +313,14 @@ def translate_batch_local(model, lang, items):
     return result
 
 
-def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, failures=None, on_advance=None):
+def translate_missing_batched(
+    model, lang, missing, chunk_size, warnings=None, failures=None, on_advance=None, cancel_check=None
+):
     """Uebersetzt alle fehlenden Keys in Chunks; einzeln nachuebersetzen wenn noetig.
     Gleiche Quelltexte werden nur einmal uebersetzt (Translation-Memory pro Lauf).
 
     on_advance: optionaler Callback, einmal pro eindeutigem Text (fuer den Web-Fortschritt).
+    cancel_check: optionaler Callback; liefert er True, wird am Chunk-Rand gestoppt.
     Rueckgabe: dict full_key -> Text — NUR fuer erfolgreiche Keys. Gescheiterte fehlen,
     damit apply_translations() den vorhandenen Wert behaelt statt ihn mit "" zu killen."""
     # Eindeutige Quelltexte (Reihenfolge erhalten); full_key = Text selbst
@@ -327,6 +330,8 @@ def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, f
     text_warning = {}
     chunks = [unique_items[i : i + chunk_size] for i in range(0, len(unique_items), chunk_size)]
     for ci, chunk in enumerate(chunks, 1):
+        if cancel_check and cancel_check():
+            break  # Abbruch: das bis hier Uebersetzte wird unten normal verteilt
         print(f"\r  Chunk {ci}/{len(chunks)} ({len(chunk)} texts)...", end="", flush=True)
         batch_result = translate_batch_local(model, lang, chunk)
         for source_text, _ in chunk:
@@ -398,13 +403,23 @@ def check_server(model):
 
 
 def translate_target_local(
-    input_path, output_dir, settings, model, lang_filter=None, override=False, backup=False, on_advance=None
+    input_path,
+    output_dir,
+    settings,
+    model,
+    lang_filter=None,
+    override=False,
+    backup=False,
+    on_advance=None,
+    cancel_check=None,
 ):
     """Strukturierte Uebersetzung ueber das lokale/OpenAI-kompatible Modell — das
     Gegenstueck zu core.translate_target(), aber ohne DeepL. Schreibt die Dateien und
     gibt ein dict in DERSELBEN Form zurueck (damit die Web-UI dieselben Templates nutzt),
     plus einen 'tokens'-Block statt 'total_billed'. Kein Print, kein Live-Balken.
 
+    cancel_check: liefert er True, wird am Batch-/Sprach-Rand gestoppt; das bis dahin
+    Uebersetzte wird geschrieben und im Ergebnis als 'aborted' vermerkt.
     Der Aufrufer muss vorher set_endpoint() aufrufen und probe_server() pruefen.
     Kann ConfigError werfen (fehlende Datei/Verzeichnis)."""
     global SETTINGS
@@ -427,7 +442,11 @@ def translate_target_local(
 
     results = []
     total_failures = 0
+    aborted = None
     for lang in languages:
+        if cancel_check and cancel_check():
+            aborted = "You cancelled the run — everything translated so far was saved."
+            break
         output_path = _output_path(output_dir, lang, settings, ext)
         existing = {}
         if os.path.exists(output_path):
@@ -458,7 +477,14 @@ def translate_target_local(
         warnings = []
         lang_failures = []
         translations = translate_missing_batched(
-            model, lang, missing, BATCH_SIZE, warnings, failures=lang_failures, on_advance=on_advance
+            model,
+            lang,
+            missing,
+            BATCH_SIZE,
+            warnings,
+            failures=lang_failures,
+            on_advance=on_advance,
+            cancel_check=cancel_check,
         )
         translated_data = apply_translations(master_data, base_existing, translations)
         _backup_if_requested(output_path, backup)
@@ -477,8 +503,12 @@ def translate_target_local(
                 "translated": pairs,
             }
         )
+        # Wurde mitten in dieser Sprache abgebrochen? Dann keine weitere starten.
+        if cancel_check and cancel_check():
+            aborted = "You cancelled the run — everything translated so far was saved."
+            break
 
-    return {"languages": results, "total_failures": total_failures, "tokens": dict(TOKEN_USAGE)}
+    return {"languages": results, "total_failures": total_failures, "tokens": dict(TOKEN_USAGE), "aborted": aborted}
 
 
 def run_local(

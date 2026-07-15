@@ -14,7 +14,7 @@ import threading
 import zipfile
 from urllib.parse import urlparse
 
-from flask import Flask, jsonify, render_template, request, send_file
+from flask import Flask, jsonify, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
 from .. import __version__, core
@@ -127,8 +127,8 @@ def create_app(config_path=None):
             **kwargs,
         )
 
-    def _error(message, heading=None):
-        return _page("error", "error.html", message=message, heading=heading)
+    def _error(message, heading=None, back_url=None, back_label=None):
+        return _page("error", "error.html", message=message, heading=heading, back_url=back_url, back_label=back_label)
 
     @app.before_request
     def _block_cross_origin():
@@ -309,11 +309,12 @@ def create_app(config_path=None):
         engine = sess["form"].get("engine", "deepl")
         api_key = request.form.get("api_key", "").strip()  # jetzt lesen — im Thread gibt es keinen request
 
+        back = url_for("upload", token=token)
         try:
             settings = _upload_settings(sess["form"])
             total = core.count_missing_units(sess["src"], sess["dir"], settings)
         except ConfigError as e:
-            return _error(str(e))
+            return _error(str(e), back_url=back, back_label="← Back to the upload")
 
         job = {
             "status": "running",
@@ -321,6 +322,7 @@ def create_app(config_path=None):
             "total": total,
             "result": None,
             "error": None,
+            "cancel": False,
             "title": os.path.basename(sess["src"]),
             "engine": engine,
         }
@@ -329,14 +331,22 @@ def create_app(config_path=None):
         def on_advance():
             job["done"] += 1
 
+        def cancel_check():
+            return job.get("cancel", False)
+
         def work():
             # Laeuft im Hintergrund-Thread: nur core/local, kein request/render.
             try:
                 if engine == "local":
-                    result = _translate_local(sess, settings, api_key, on_advance=on_advance)
+                    result = _translate_local(sess, settings, api_key, on_advance=on_advance, cancel_check=cancel_check)
                 else:
                     result = core.translate_target(
-                        sess["src"], sess["dir"], settings, api_key=api_key or None, on_advance=on_advance
+                        sess["src"],
+                        sess["dir"],
+                        settings,
+                        api_key=api_key or None,
+                        on_advance=on_advance,
+                        cancel_check=cancel_check,
                     )
                 job["result"] = result
                 job["status"] = "done"
@@ -359,6 +369,16 @@ def create_app(config_path=None):
             return jsonify({"status": "missing"})
         return jsonify({k: job[k] for k in ("status", "done", "total", "error")})
 
+    @app.post("/upload/cancel/<token>")
+    def upload_cancel(token):
+        # Kooperativer Abbruch: das Flag setzen; der Lauf stoppt am naechsten Batch/Sprach-
+        # Rand, speichert das bis dahin Uebersetzte und endet als "Stopped".
+        job = _JOBS.get(token)
+        if isinstance(job, dict) and job.get("status") == "running":
+            job["cancel"] = True
+            return jsonify({"ok": True})
+        return jsonify({"ok": False})
+
     @app.get("/upload/result/<token>")
     def upload_result(token):
         job = _JOBS.get(token)
@@ -379,7 +399,14 @@ def create_app(config_path=None):
             heading = (
                 "The local model server is not reachable" if job["engine"] == "local" else "DeepL is not reachable"
             )
-            return _error(job["error"], heading=heading)
+            # Zurueck zum Upload (mit Token) statt nur ins Dashboard: Datei + Eingaben
+            # bleiben erhalten, man kann z.B. den fehlenden Key ergaenzen und neu starten.
+            return _error(
+                job["error"],
+                heading=heading,
+                back_url=url_for("upload", token=token),
+                back_label="← Back to the upload",
+            )
         return _page(
             "result",
             "translate_result.html",
@@ -573,7 +600,7 @@ def local_default_model():
     return local.DEFAULT_MODEL
 
 
-def _translate_local(sess, settings, api_key, on_advance=None):
+def _translate_local(sess, settings, api_key, on_advance=None, cancel_check=None):
     """Uebersetzt die Wizard-Datei mit dem lokalen/OpenAI-kompatiblen Modell.
 
     Der Endpoint (base_url/api_key) wird pro Aufruf gesetzt; local.py haelt ihn in
@@ -589,7 +616,9 @@ def _translate_local(sess, settings, api_key, on_advance=None):
         ok, msg = local.probe_server(model)
         if not ok:
             raise ApiError(msg)
-        result = local.translate_target_local(sess["src"], sess["dir"], settings, model, on_advance=on_advance)
+        result = local.translate_target_local(
+            sess["src"], sess["dir"], settings, model, on_advance=on_advance, cancel_check=cancel_check
+        )
     result["engine"] = "local"
     result["model"] = model
     result["server_note"] = msg  # z.B. "Modell noch nicht geladen" — Hinweis, kein Fehler
