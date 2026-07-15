@@ -178,6 +178,80 @@ def test_estimate_route_honours_override(project):
     assert "Keys to translate" in over
 
 
+def test_upload_form_remembers_inputs_via_token(project):
+    # "Back to Upload" darf die Eingaben nicht verlieren: /upload?token= fuellt das
+    # Formular aus der Session vor und nennt die bereits hochgeladene Datei.
+    from deepl_i18n.web import app as appmod
+
+    appmod._SESSIONS["tok1"] = {
+        "dir": str(project),
+        "src": str(project / "en.json"),
+        "form": {"source_lang": "EN", "target_langs": "SV, KL", "context": "my ctx", "engine": "local"},
+    }
+    (project / "en.json").write_text('{"a": "Hi"}', encoding="utf-8")
+    html = create_app().test_client().get("/upload?token=tok1").data.decode()
+    assert "SV, KL" in html  # Zielsprachen zurueck
+    assert "my ctx" in html  # Kontext zurueck
+    assert "en.json" in html  # Datei-Hinweis
+    appmod._SESSIONS.pop("tok1", None)
+
+
+def test_upload_wizard_translates_with_local_engine(tmp_path, monkeypatch):
+    # Der Wizard mit engine=local ruft NICHT DeepL, sondern die lokale Engine.
+    from deepl_i18n.web import app as appmod
+
+    # Kein DeepL-Key vorhanden — der local-Pfad darf trotzdem funktionieren.
+    def _no_key():
+        raise ConfigError("no key")
+
+    monkeypatch.setattr(appmod.core, "load_api_key", _no_key)
+
+    from deepl_i18n import local as localmod
+
+    monkeypatch.setattr(localmod, "probe_server", lambda model: (True, ""))
+    captured = {}
+
+    def fake_local(src, out, settings, model, **kw):
+        captured["model"] = model
+        return {
+            "languages": [
+                {
+                    "lang": "KL",
+                    "status": "translated",
+                    "output_path": "kl.json",
+                    "count": 1,
+                    "warnings": [],
+                    "failures": [],
+                    "translated": [("a", "Hi", "nuqneH")],
+                }
+            ],
+            "total_failures": 0,
+            "tokens": {"total": 42, "prompt": 30, "completion": 12, "reasoning": 0},
+        }
+
+    monkeypatch.setattr(localmod, "translate_target_local", fake_local)
+
+    client = create_app().test_client()
+    data = {
+        "file": (io.BytesIO(b'{"a": "Hi"}'), "en.json"),
+        "source_lang": "EN",
+        "target_langs": "KL",  # Klingon: DeepL kennt es nicht, ein lokales Modell evtl. schon
+        "engine": "local",
+        "llm_base_url": "http://localhost:1234",
+        "llm_model": "some-model",
+    }
+    est = client.post("/upload/estimate", data=data, content_type="multipart/form-data")
+    assert est.status_code == 200
+    assert b"local model" in est.data  # engine-abhaengige Vorschau
+    token = re.search(rb'name="token" value="([0-9a-f]+)"', est.data).group(1).decode()
+
+    res = client.post("/upload/translate", data={"token": token})
+    assert res.status_code == 200
+    assert captured["model"] == "some-model"
+    assert b"nuqneH" in res.data
+    assert b"Tokens this run" in res.data  # Tokens statt "billed characters"
+
+
 def test_no_config_dashboard_leads_with_the_upload_wizard(project):
     # Erststart (kein config.json, z.B. nach Doppelklick der .exe): der Nutzer soll den
     # Wizard als "einfach ausprobieren"-Weg sehen, keinen CLI-Fehlertext.

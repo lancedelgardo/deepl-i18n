@@ -351,22 +351,127 @@ def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, f
     return translations
 
 
-def check_server(model):
+def set_endpoint(base_url=None, api_key=None):
+    """Ueberschreibt Base-URL/API-Key des LLM-Endpoints zur Laufzeit.
+
+    Die CLI liest sie beim Import aus env; die Web-UI reicht sie pro Uebersetzung durch
+    (der Nutzer tippt sie im Wizard ein). Weil es Modul-Globals sind, MUSS der Aufrufer
+    im langlebigen Webserver serialisieren — dafuer haelt die app eine Lock. Fuer einen
+    lokalen Einzelnutzer ist das ausreichend."""
+    global BASE_URL, API_KEY
+    if base_url:
+        BASE_URL = base_url.rstrip("/")
+    API_KEY = (api_key or "").strip()
+
+
+def probe_server(model):
+    """(ok, meldung) — prueft den LLM-Server, OHNE zu drucken (fuer die Web-UI).
+    ok=False heisst nicht erreichbar; ok=True mit Meldung heisst erreichbar, aber das
+    Modell ist (noch) nicht geladen — das ist nur ein Hinweis, kein Fehler."""
     try:
         req = urllib.request.Request(f"{BASE_URL}/v1/models", headers=_headers())
         with urllib.request.urlopen(req, timeout=10) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        print(f"ERROR: LLM server at {BASE_URL} not reachable: {e}")
-        print("Is the server (LM Studio/Ollama) running, and are --base-url/--api-key correct?")
-        return False
+        return False, f"LLM server at {BASE_URL} not reachable: {e}"
 
     available = [m["id"] for m in body.get("data", [])]
     if model not in available:
-        print(f"WARNING: Model '{model}' is not in the list of loaded models.")
-        print(f"Available: {', '.join(available) or '(none)'}")
+        return True, f"Model '{model}' is not loaded yet (available: {', '.join(available) or 'none'})."
+    return True, ""
+
+
+def check_server(model):
+    """CLI-Variante: druckt und gibt nur bool zurueck."""
+    ok, msg = probe_server(model)
+    if not ok:
+        print(f"ERROR: {msg}")
+        print("Is the server (LM Studio/Ollama) running, and are --base-url/--api-key correct?")
+        return False
+    if msg:
+        print(f"WARNING: {msg}")
         print("LM Studio may load the model automatically on the first request.\n")
     return True
+
+
+def translate_target_local(input_path, output_dir, settings, model, lang_filter=None, override=False, backup=False):
+    """Strukturierte Uebersetzung ueber das lokale/OpenAI-kompatible Modell — das
+    Gegenstueck zu core.translate_target(), aber ohne DeepL. Schreibt die Dateien und
+    gibt ein dict in DERSELBEN Form zurueck (damit die Web-UI dieselben Templates nutzt),
+    plus einen 'tokens'-Block statt 'total_billed'. Kein Print, kein Live-Balken.
+
+    Der Aufrufer muss vorher set_endpoint() aufrufen und probe_server() pruefen.
+    Kann ConfigError werfen (fehlende Datei/Verzeichnis)."""
+    global SETTINGS
+    SETTINGS = settings  # build_system_prompt + Platzhalter-Pruefungen lesen das
+    reset_token_usage()
+
+    if not os.path.exists(input_path):
+        raise ConfigError(f"Master file not found: {input_path}")
+    if not os.path.isdir(output_dir):
+        raise ConfigError(f"Output directory not found: {output_dir}")
+
+    fmt, ext = formats.detect(input_path, settings.file_format)
+    master_data = fmt.load(input_path)
+
+    languages = settings.output_languages
+    if lang_filter:
+        if lang_filter not in settings.output_languages:
+            raise ConfigError(f"Language '{lang_filter}' is not in the language list.")
+        languages = [lang_filter]
+
+    results = []
+    total_failures = 0
+    for lang in languages:
+        output_path = _output_path(output_dir, lang, settings, ext)
+        existing = {}
+        if os.path.exists(output_path):
+            try:
+                existing = fmt.load(output_path)
+            except ConfigError:
+                existing = {}
+        cleaned = remove_obsolete_keys(master_data, existing)
+        base_existing = {} if override else cleaned
+        missing = collect_missing_keys(master_data, base_existing, override=override)
+
+        if not missing:
+            _backup_if_requested(output_path, backup)
+            fmt.dump(cleaned, output_path, lang=lang)
+            results.append(
+                {
+                    "lang": lang,
+                    "status": "nothing",
+                    "output_path": output_path,
+                    "count": 0,
+                    "warnings": [],
+                    "failures": [],
+                    "translated": [],
+                }
+            )
+            continue
+
+        warnings = []
+        lang_failures = []
+        translations = translate_missing_batched(model, lang, missing, BATCH_SIZE, warnings, failures=lang_failures)
+        translated_data = apply_translations(master_data, base_existing, translations)
+        _backup_if_requested(output_path, backup)
+        fmt.dump(translated_data, output_path, lang=lang)
+
+        pairs = [(fk, src, translations[fk]) for fk, src in missing if fk in translations]
+        total_failures += len(lang_failures)
+        results.append(
+            {
+                "lang": lang,
+                "status": "translated",
+                "output_path": output_path,
+                "count": len(pairs),
+                "warnings": warnings,
+                "failures": lang_failures,
+                "translated": pairs,
+            }
+        )
+
+    return {"languages": results, "total_failures": total_failures, "tokens": dict(TOKEN_USAGE)}
 
 
 def run_local(

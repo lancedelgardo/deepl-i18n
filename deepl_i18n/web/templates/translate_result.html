@@ -3,7 +3,15 @@
 
 <a class="btn btn-ghost btn-sm backbtn" href="{{ url_for('dashboard') }}">← Back to the dashboard</a>
 <h3 class="page-h">{% if result.aborted %}Stopped{% else %}Translated{% endif %} <span class="t2">— {{ title }}</span></h3>
-<p class="page-sub">Billed for this run: <strong style="color: var(--text)">{{ result.total_billed|num }}</strong> characters.</p>
+{% if engine == 'local' %}
+  <p class="page-sub">
+    Translated by <code>{{ result.model }}</code>.
+    Tokens this run: <strong style="color: var(--text)">{{ result.tokens.total|num }}</strong>
+    ({{ result.tokens.prompt|num }} prompt + {{ result.tokens.completion|num }} completion).
+  </p>
+{% else %}
+  <p class="page-sub">Billed for this run: <strong style="color: var(--text)">{{ result.total_billed|num }}</strong> characters.</p>
+{% endif %}
 
 {% if result.aborted %}
   {# Ohne diesen Block sieht ein auf halber Strecke abgebrochener Lauf aus wie ein

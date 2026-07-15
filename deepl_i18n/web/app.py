@@ -10,6 +10,7 @@ import os
 import secrets
 import shutil
 import tempfile
+import threading
 import zipfile
 from urllib.parse import urlparse
 
@@ -23,6 +24,11 @@ from . import config_store, docs, mcp_status
 
 # Upload-Sessions: token -> Verzeichnis mit hochgeladener Quelldatei + Ausgaben
 _SESSIONS = {}
+
+# Der lokale/LLM-Pfad (local.py) konfiguriert Base-URL/Key ueber Modul-Globals. Damit
+# zwei parallele Browser-Tabs sich nicht die Endpoints ueberschreiben, wird jede lokale
+# Uebersetzung serialisiert. Fuer einen Einzelnutzer auf 127.0.0.1 genuegt das.
+_LOCAL_LOCK = threading.Lock()
 
 # Steuert, welcher Nav-Eintrag in der Sidebar aktiv ist.
 NAV_GROUP = {
@@ -198,31 +204,76 @@ def create_app(config_path=None):
         )
 
     # --- Upload-Wizard -----------------------------------------------------
+    def _upload_form_defaults(token=None):
+        """Vorbelegung des Upload-Formulars. Nach 'Back' aus der Vorschau kommen die
+        zuletzt eingegebenen Werte aus der Session (Datei bleibt dort auch liegen)."""
+        prior = {}
+        filename = None
+        sess = _SESSIONS.get(token) if token else None
+        if isinstance(sess, dict):
+            prior = {k: sess["form"].get(k, "") for k in _WIZARD_FORM_FIELDS}
+            filename = os.path.basename(sess["src"])
+        return prior, filename, token if filename else None
+
     @app.get("/upload")
     def upload():
-        return _page("upload", "upload.html", formats=available_formats())
+        # Zielsprachen-Vorschlaege (DeepL-Liste, gecacht); freie Eingaben bleiben erlaubt.
+        languages, _ = config_store.known_languages(None)
+        source_languages, _ = config_store.known_source_languages()
+        prior, filename, token = _upload_form_defaults(request.args.get("token"))
+        return _page(
+            "upload",
+            "upload.html",
+            formats=available_formats(),
+            languages=languages,
+            source_languages=source_languages,
+            prior=prior,
+            prior_filename=filename,
+            prior_token=token,
+            default_model=local_default_model(),
+            default_base_url=local_default_base_url(),
+        )
 
     @app.post("/upload/estimate")
     def upload_estimate():
         f = request.files.get("file")
-        if not f or not f.filename:
-            return _error("No file uploaded.")
-        # secure_filename entschaerft Pfad-Traversal (../, absolute Pfade, Separatoren).
-        filename = secure_filename(f.filename) or "upload"
-        token = secrets.token_hex(8)
-        workdir = tempfile.mkdtemp(prefix="deepl-i18n-")
-        src_path = os.path.join(workdir, filename)
-        f.save(src_path)
-        _SESSIONS[token] = {"dir": workdir, "src": src_path, "form": dict(request.form)}
+        reuse_token = request.form.get("token", "")
+        reuse = _SESSIONS.get(reuse_token) if reuse_token else None
 
+        if f and f.filename:
+            # secure_filename entschaerft Pfad-Traversal (../, absolute Pfade, Separatoren).
+            filename = secure_filename(f.filename) or "upload"
+            token = secrets.token_hex(8)
+            workdir = tempfile.mkdtemp(prefix="deepl-i18n-")
+            src_path = os.path.join(workdir, filename)
+            f.save(src_path)
+        elif isinstance(reuse, dict) and os.path.exists(reuse["src"]):
+            # Kein neuer Upload, aber die Datei liegt noch aus einem frueheren Schritt vor.
+            token, workdir, src_path = reuse_token, reuse["dir"], reuse["src"]
+            filename = os.path.basename(src_path)
+        else:
+            return _error("No file uploaded.")
+
+        _SESSIONS[token] = {"dir": workdir, "src": src_path, "form": dict(request.form)}
+        engine = request.form.get("engine", "deepl")
         try:
             settings = _upload_settings(request.form)
             est = core.estimate(src_path, workdir, settings)
         except ConfigError as e:
-            shutil.rmtree(workdir, ignore_errors=True)
+            if not (isinstance(reuse, dict) and workdir == reuse["dir"]):
+                shutil.rmtree(workdir, ignore_errors=True)
             _SESSIONS.pop(token, None)
             return _error(str(e))
-        return _page("upload_estimate", "upload_estimate.html", est=est, token=token, filename=filename)
+        return _page(
+            "upload_estimate",
+            "upload_estimate.html",
+            est=est,
+            token=token,
+            filename=filename,
+            engine=engine,
+            llm_model=request.form.get("llm_model") or local_default_model(),
+            llm_base_url=request.form.get("llm_base_url") or local_default_base_url(),
+        )
 
     @app.post("/upload/translate")
     def upload_translate():
@@ -230,23 +281,28 @@ def create_app(config_path=None):
         sess = _SESSIONS.get(token)
         if not isinstance(sess, dict):
             return _error("Session expired — please upload the file again.")
-        # Key nur an DIESEN Aufruf reichen — nicht global in os.environ setzen,
-        # sonst wuerde er in andere Requests/Sessions lecken.
-        api_key = request.form.get("api_key", "").strip()
+        engine = sess["form"].get("engine", "deepl")
         try:
             settings = _upload_settings(sess["form"])
-            result = core.translate_target(sess["src"], sess["dir"], settings, api_key=api_key or None)
+            if engine == "local":
+                result = _translate_local(sess, settings)
+            else:
+                # Key nur an DIESEN Aufruf reichen — nicht global in os.environ setzen.
+                api_key = request.form.get("api_key", "").strip()
+                result = core.translate_target(sess["src"], sess["dir"], settings, api_key=api_key or None)
         except ConfigError as e:
             return _error(str(e))
         except ApiError as e:
-            # Haeufigster Fall hier: ein falsch eingetippter Key im Wizard.
-            return _error(str(e), heading="DeepL is not reachable")
+            # DeepL: meist ein falsch eingetippter Key. Local: Server nicht erreichbar.
+            heading = "The local model server is not reachable" if engine == "local" else "DeepL is not reachable"
+            return _error(str(e), heading=heading)
         return _page(
             "result",
             "translate_result.html",
             result=result,
             title=os.path.basename(sess["src"]),
             download_token=token,
+            engine=engine,
         )
 
     @app.get("/download/<token>")
@@ -405,6 +461,56 @@ def _upload_settings(form):
     if form.get("file_format"):
         config["file_format"] = form["file_format"]
     return core.build_settings(config)
+
+
+# Felder, die der Wizard sich ueber die Session merkt (fuers Prefill nach "Back"). Der
+# API-Key wird bewusst NICHT gemerkt — er wird pro Uebersetzung neu eingegeben.
+_WIZARD_FORM_FIELDS = (
+    "source_lang",
+    "target_langs",
+    "formality",
+    "file_format",
+    "context",
+    "engine",
+    "llm_base_url",
+    "llm_model",
+)
+
+
+def local_default_base_url():
+    from .. import local
+
+    return local.BASE_URL
+
+
+def local_default_model():
+    from .. import local
+
+    return local.DEFAULT_MODEL
+
+
+def _translate_local(sess, settings):
+    """Uebersetzt die Wizard-Datei mit dem lokalen/OpenAI-kompatiblen Modell.
+
+    Der Endpoint (base_url/api_key) wird pro Aufruf gesetzt; local.py haelt ihn in
+    Modul-Globals, deshalb serialisiert die Lock parallele Tabs. Der API-Key kommt aus
+    DIESEM Request (nicht der Session — er wird nicht gemerkt)."""
+    from .. import local
+
+    base_url = sess["form"].get("llm_base_url") or local.BASE_URL
+    model = sess["form"].get("llm_model") or local.DEFAULT_MODEL
+    api_key = request.form.get("api_key", "").strip()
+
+    with _LOCAL_LOCK:
+        local.set_endpoint(base_url, api_key)
+        ok, msg = local.probe_server(model)
+        if not ok:
+            raise ApiError(msg)
+        result = local.translate_target_local(sess["src"], sess["dir"], settings, model)
+    result["engine"] = "local"
+    result["model"] = model
+    result["server_note"] = msg  # z.B. "Modell noch nicht geladen" — Hinweis, kein Fehler
+    return result
 
 
 def serve(host="127.0.0.1", port=8765, config_path=None, open_browser=True):

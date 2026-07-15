@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- The upload wizard can now translate with a **local / OpenAI-compatible model**, not just
+  DeepL — pick the engine on the upload form (DeepL stays the default) and give a server URL
+  and model. This makes the wizard usable for languages DeepL doesn't offer. The preview and
+  result pages adapt (no DeepL quota talk; token counts instead of billed characters).
+- The wizard's **target languages** are now a chip picker with type-to-search suggestions
+  from DeepL's list, and you can still enter any code by hand (flagged as custom — it needs a
+  local model). The source language gets the same suggestions.
+- The wizard **remembers your inputs**: "Back to the upload" returns to a pre-filled form and
+  keeps the file you already uploaded, so you can tweak the languages and preview again
+  without starting over.
+
 ### Fixed
 
 - On the dashboard, the **override** checkbox (and the language dropdown) had no effect on
