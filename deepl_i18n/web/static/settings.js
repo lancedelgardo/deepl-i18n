@@ -321,10 +321,24 @@
     msg.hidden = false;
     msg.className = data.ok ? 'fieldwarn' : 'fielderr';
     if (data.ok) {
-      msg.style.color = 'var(--ok)';
-      msg.textContent = 'Written to .env. Reload the page to refresh the status.';
+      // Status sofort aktualisieren — kein Reload noetig.
+      $('#key-status').innerHTML =
+        '<span class="badge badge-ok"><span class="d"></span>found</span> ' +
+        '<span class="muted">Source: ' + (data.source || '.env') + '</span>';
+      if (data.masked) {
+        $('#key-masked-val').textContent = data.masked;
+        $('#key-masked').hidden = false;
+      }
       input.value = '';
+      input.placeholder = 'Set a new key (overwrites the .env)';
       quotaBtn.disabled = false;
+      const qu = $('#quota-updated');
+      if (qu) qu.textContent = 'not queried yet';
+      // Header-Badge auf jeder Seite konsistent halten.
+      const kb = document.getElementById('keybadge');
+      if (kb) kb.innerHTML = '<span class="dot-accent"></span>API key active';
+      msg.style.color = 'var(--ok)';
+      msg.textContent = 'Saved to .env.';
     } else {
       msg.style.color = '';
       msg.textContent = data.error || 'Saving failed.';

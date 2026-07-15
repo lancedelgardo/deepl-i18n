@@ -316,8 +316,10 @@ def write_api_key(key):
         lines.append(f"DEEPL_API_KEY={key}")
 
     _atomic_write(path, "\n".join(lines).rstrip("\n") + "\n")
-    # Damit der Key sofort greift, ohne die UI neu zu starten.
-    os.environ["DEEPL_API_KEY"] = key
+    # BEWUSST NICHT os.environ setzen: core.load_api_key() liest die .env bei jedem Aufruf
+    # frisch, der Key greift also sofort. Wuerde man os.environ setzen, wuerde ein spaeter
+    # von Hand geaenderter/geloeschter .env-Inhalt von diesem alten Wert ueberschattet —
+    # die UI zeigte dann Muell, der nicht mehr auf der Platte steht.
 
 
 # --- Hilfen fuer die Einstellungen-Seite -------------------------------------

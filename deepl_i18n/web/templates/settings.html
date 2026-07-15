@@ -27,7 +27,7 @@
       <div class="frow">
         <div class="fk">API key<small>Written to <code class="code">.env</code> — never to config.json, which usually ends up in the repo.</small></div>
         <div>
-          <div class="keyline">
+          <div class="keyline" id="key-status">
             {% if key_found %}
               <span class="badge badge-ok"><span class="d"></span>found</span>
               <span class="muted">Source: {{ key_source }}</span>
@@ -36,7 +36,8 @@
               <span class="muted">neither DEEPL_API_KEY nor .env</span>
             {% endif %}
           </div>
-          {% if key_found %}<div class="keyline" style="margin-top: 10px">DEEPL_API_KEY = {{ key_masked }}</div>{% endif %}
+          <div class="keyline" id="key-masked" style="margin-top: 10px" {% if not key_found %}hidden{% endif %}>
+            DEEPL_API_KEY = <span id="key-masked-val">{{ key_masked }}</span></div>
           <div style="display: flex; gap: 10px; margin-top: 12px">
             <input class="input" id="f-api-key" type="password" autocomplete="off" style="flex: 1"
               placeholder="{% if key_found %}Set a new key (overwrites the .env){% else %}Paste your key here{% endif %}">

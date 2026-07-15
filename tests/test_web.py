@@ -547,6 +547,38 @@ def test_write_api_key_replaces_existing_line(project):
     assert (project / ".env").read_text(encoding="utf-8").splitlines() == ["DEEPL_API_KEY=neu:fx", "OTHER=x"]
 
 
+def test_write_api_key_does_not_pollute_os_environ(project, monkeypatch):
+    # Regression: write_api_key setzte os.environ; ein spaeter von Hand geaenderter/
+    # geloeschter .env-Inhalt wurde dann von diesem alten Wert ueberschattet, und die UI
+    # zeigte Muell, der nicht mehr auf der Platte stand.
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    config_store.write_api_key("saved-via-ui:fx")
+    assert "DEEPL_API_KEY" not in os.environ  # kein Kleben im Prozess
+
+    # Frisch nach dem Speichern: Status kommt aus der Datei.
+    found, source, masked = config_store.key_status()
+    assert (found, source) == (True, ".env")
+    assert masked.endswith("i:fx")
+
+    # Datei von Hand aendern -> Status folgt der Datei (nicht einem alten os.environ-Wert).
+    (project / ".env").write_text("DEEPL_API_KEY=edited-on-disk:fx\n", encoding="utf-8")
+    assert config_store.key_status()[2].endswith("k:fx")
+
+    # Datei loeschen -> "not found".
+    (project / ".env").unlink()
+    assert config_store.key_status()[0] is False
+
+
+def test_api_apikey_returns_fresh_status(project, monkeypatch):
+    # Die Save-Route liefert den neuen Status zurueck, damit die Seite ihn ohne Reload zeigt.
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    r = create_app().test_client().post("/api/apikey", json={"key": "brandnew:fx"})
+    data = r.get_json()
+    assert data["ok"] is True
+    assert data["found"] is True and data["source"] == ".env"
+    assert data["masked"].endswith("w:fx")
+
+
 def test_key_status_says_env_file_when_values_match(project, monkeypatch):
     # Flask laedt die .env beim Start selbst nach os.environ — die Quelle darf dann
     # nicht faelschlich "environment variable" heissen.

@@ -34,6 +34,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **Saving a DeepL key in Settings now updates the status immediately** (it used to keep
+  saying "not found" until you switched pages), and the header badge updates too.
+- **The Settings key status now reflects the `.env` file on disk.** Saving a key used to also
+  pin it into the process environment, which then shadowed the file — so editing or deleting
+  the `.env` by hand showed a stale key even after a reload. The key still takes effect right
+  away (the `.env` is read fresh on each translate), without the staleness.
+
 - On the dashboard, the **override** checkbox (and the language dropdown) had no effect on
   "Preview · Cost" or "Check": those were plain links that never carried the checkbox state,
   and `estimate()` didn't support override at all — so the cost preview always showed only

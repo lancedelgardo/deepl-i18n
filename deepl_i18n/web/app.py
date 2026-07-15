@@ -498,7 +498,9 @@ def create_app(config_path=None):
             return jsonify({"ok": False, "error": str(e)})
         except OSError as e:
             return jsonify({"ok": False, "error": f"Writing the .env failed: {e}"})
-        return jsonify({"ok": True})
+        # Neuen Status zurueckgeben, damit die Seite ihn OHNE Reload aktualisieren kann.
+        found, source, masked = config_store.key_status()
+        return jsonify({"ok": True, "found": found, "source": source, "masked": masked})
 
     @app.post("/api/usage")
     def api_usage():

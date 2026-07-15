@@ -5,8 +5,9 @@ apikey.txt
 # Local machine config (paths, project context). Ship config.example.json instead.
 config.json
 
-# DeepL language-support cache (written into output dirs)
+# DeepL language-support cache (written into output dirs / cwd)
 supported_languages.json
+supported_source_languages.json
 
 # Python
 venv/
