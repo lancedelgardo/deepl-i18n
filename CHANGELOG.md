@@ -6,64 +6,7 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-### Added
-
-- The upload progress page has a **Cancel** button. Cancelling stops at the next batch
-  boundary, keeps everything translated up to that point, and shows the partial result as
-  "Stopped" (with DeepL, the characters already spent are not wasted).
-- When a translation fails (e.g. no DeepL key), the error page now offers **"Back to the
-  upload"** — which returns to a pre-filled form with the file still loaded — instead of only
-  a link to the dashboard that lost everything you had entered.
-- The upload wizard now translates in the **background with a real progress bar** instead of
-  a single blocking request whose only feedback was a button spinner. Clicking "Translate now"
-  goes to a progress page that fills key by key; the run keeps going if you navigate away, and
-  a pill in the header shows the progress on every page with a link back. The result stays
-  reachable at its own URL, so "Back to the upload" no longer loses it. This matters most for
-  slow local-model runs, which previously held an HTTP request open for minutes with no sign
-  of life.
-- The upload wizard can now translate with a **local / OpenAI-compatible model**, not just
-  DeepL — pick the engine on the upload form (DeepL stays the default) and give a server URL
-  and model. This makes the wizard usable for languages DeepL doesn't offer. The preview and
-  result pages adapt (no DeepL quota talk; token counts instead of billed characters).
-- The wizard's **target languages** are now a chip picker with type-to-search suggestions
-  from DeepL's list, and you can still enter any code by hand (flagged as custom — it needs a
-  local model). The source language gets the same suggestions.
-- The wizard **remembers your inputs**: "Back to the upload" returns to a pre-filled form and
-  keeps the file you already uploaded, so you can tweak the languages and preview again
-  without starting over.
-
-### Fixed
-
-- **Saving a DeepL key in Settings now updates the status immediately** (it used to keep
-  saying "not found" until you switched pages), and the header badge updates too.
-- **The Settings key status now reflects the `.env` file on disk.** Saving a key used to also
-  pin it into the process environment, which then shadowed the file — so editing or deleting
-  the `.env` by hand showed a stale key even after a reload. The key still takes effect right
-  away (the `.env` is read fresh on each translate), without the staleness.
-
-- On the dashboard, the **override** checkbox (and the language dropdown) had no effect on
-  "Preview · Cost" or "Check": those were plain links that never carried the checkbox state,
-  and `estimate()` didn't support override at all — so the cost preview always showed only
-  the missing keys, even when you meant to re-translate everything. The three actions now
-  share one form, the preview reflects override (re-translating all keys, shown as such) and
-  the chosen language, and the "Translate now" button on the preview carries override through.
-
-### Added
-
-- The standalone binary launched with no arguments (i.e. double-clicked) now starts the web
-  UI and opens the browser, instead of printing an argparse error into a console window that
-  flashes and closes. Explicit subcommands and the pip CLI are unchanged.
-
-### Changed
-
-- Reworked the first-run experience. With no `config.json` (the state you land in after
-  double-clicking the binary) the dashboard now leads with a plain-language choice — "Just
-  try it" (the upload wizard, no setup) vs. "Set up a project" (a `config.json` for repeated
-  runs) — instead of a CLI-flavoured "config not found, copy config.example.json, pass
-  --config" error. A config with no targets is no longer a blank dead-end but an explicit
-  "no targets yet" card that points at Settings and the wizard.
-
-## [1.0.0] — 2026-07-14
+## [1.0.0] — 2026-07-15
 
 First stable release. Full reference: see the **Documentation** page in the web UI
 (`deepl-i18n serve` → Documentation), or [README.md](README.md).
@@ -84,13 +27,16 @@ First stable release. Full reference: see the **Documentation** page in the web 
 - **Glossary.** `doNotTranslate` + fixed terms, as JSON or CSV, via native ephemeral
   DeepL glossaries.
 - **Tone control.** `context` and `formality` (global or per language).
-- **Web UI** (`serve`): dashboard, settings editor, upload wizard (no `config.json` needed),
-  MCP setup page with self-test, docs and changelog. Local-only, light/dark.
+- **Web UI** (`serve`): dashboard, settings editor, and an upload wizard (no `config.json`
+  needed) that translates in the background with a cancellable progress bar, using DeepL or a
+  local/OpenAI-compatible engine. Plus an MCP setup page with self-test, docs and changelog.
+  Local-only, light/dark.
 - **MCP server.** Four tools for Claude Desktop / Claude Code, three of them free.
 - **Any OpenAI-compatible LLM** as an alternative engine (LM Studio, Ollama, OpenAI, Groq …),
   plus `compare` to put it side by side with DeepL.
 - **Watch mode** with optional auto-commit; `--parallel` for concurrent languages.
-- **Ships as** a pip package, a standalone binary (Windows/macOS/Linux) and a Docker image.
+- **Ships as** a pip package, a standalone binary (Windows/macOS/Linux, checksummed) and a
+  Docker image.
 
 ### Added
 
@@ -148,6 +94,34 @@ First stable release. Full reference: see the **Documentation** page in the web 
 - `python -m deepl_i18n` entry point.
 - Distribution: standalone binaries for Windows/macOS/Linux (PyInstaller, built and attached
   to each GitHub release) and a Docker image / `docker-compose.yml` for the web UI.
+- The standalone binary launched with no arguments (i.e. double-clicked) now starts the web
+  UI and opens the browser, instead of printing an argparse error into a console window that
+  flashes and closes. Explicit subcommands and the pip CLI are unchanged.
+- The upload progress page has a **Cancel** button. Cancelling stops at the next batch
+  boundary, keeps everything translated up to that point, and shows the partial result as
+  "Stopped" (with DeepL, the characters already spent are not wasted).
+- When a translation fails (e.g. no DeepL key), the error page now offers **"Back to the
+  upload"** — which returns to a pre-filled form with the file still loaded — instead of only
+  a link to the dashboard that lost everything you had entered.
+- The upload wizard now translates in the **background with a real progress bar** instead of
+  a single blocking request whose only feedback was a button spinner. Clicking "Translate now"
+  goes to a progress page that fills key by key; the run keeps going if you navigate away, and
+  a pill in the header shows the progress on every page with a link back. The result stays
+  reachable at its own URL, so "Back to the upload" no longer loses it. This matters most for
+  slow local-model runs, which previously held an HTTP request open for minutes with no sign
+  of life.
+- The upload wizard can now translate with a **local / OpenAI-compatible model**, not just
+  DeepL — pick the engine on the upload form (DeepL stays the default) and give a server URL
+  and model. This makes the wizard usable for languages DeepL doesn't offer. The preview and
+  result pages adapt (no DeepL quota talk; token counts instead of billed characters).
+- The wizard's **target languages** are now a chip picker with type-to-search suggestions
+  from DeepL's list, and you can still enter any code by hand (flagged as custom — it needs a
+  local model). The source language gets the same suggestions.
+- The wizard **remembers your inputs**: "Back to the upload" returns to a pre-filled form and
+  keeps the file you already uploaded, so you can tweak the languages and preview again
+  without starting over.
+- Released binaries now ship a **SHA-256 checksum** (`.sha256`) alongside each `.zip`/`.tar.gz`
+  archive, so downloads can be verified before running.
 
 ### Changed
 
@@ -160,6 +134,15 @@ First stable release. Full reference: see the **Documentation** page in the web 
   DeepL. It now translates the source live for the comparison (and says up front how many
   characters that costs, and what was billed afterwards), while still showing the target
   file's current contents as a separate line. Nothing is written.
+- Reworked the first-run experience. With no `config.json` (the state you land in after
+  double-clicking the binary) the dashboard now leads with a plain-language choice — "Just
+  try it" (the upload wizard, no setup) vs. "Set up a project" (a `config.json` for repeated
+  runs) — instead of a CLI-flavoured "config not found, copy config.example.json, pass
+  --config" error. A config with no targets is no longer a blank dead-end but an explicit
+  "no targets yet" card that points at Settings and the wizard.
+- Dependencies are now pinned via `uv.lock` (exact, universal lock of all runtime + dev
+  deps); CI, the Dockerfile and the release build install from it with `uv sync --frozen`
+  for reproducible builds. `pyproject.toml` ranges stay open for library consumers.
 
 ### Fixed
 
@@ -204,6 +187,49 @@ First stable release. Full reference: see the **Documentation** page in the web 
 - The Docker docs now say what the compose setup actually requires: paths in `config.json`
   must be relative and inside the mounted folder. Absolute or sibling-directory paths (the
   normal case for a real project) are unreachable in the container.
+- **Saving a DeepL key in Settings now updates the status immediately** (it used to keep
+  saying "not found" until you switched pages), and the header badge updates too.
+- **The Settings key status now reflects the `.env` file on disk.** Saving a key used to also
+  pin it into the process environment, which then shadowed the file — so editing or deleting
+  the `.env` by hand showed a stale key even after a reload. The key still takes effect right
+  away (the `.env` is read fresh on each translate), without the staleness.
+- On the dashboard, the **override** checkbox (and the language dropdown) had no effect on
+  "Preview · Cost" or "Check": those were plain links that never carried the checkbox state,
+  and `estimate()` didn't support override at all — so the cost preview always showed only
+  the missing keys, even when you meant to re-translate everything. The three actions now
+  share one form, the preview reflects override (re-translating all keys, shown as such) and
+  the chosen language, and the "Translate now" button on the preview carries override through.
+- `.strings` values are now parsed escape-by-escape instead of with a blanket string
+  replace, so a literal backslash followed by `n`/`t` in the source no longer decodes into a
+  real newline/tab on round-trip.
+- JSON/ARB files with a non-object root now raise a clear `ConfigError` instead of an
+  `AttributeError` further down; deeply nested JSON raises a clear error instead of hitting
+  Python's recursion limit.
+- `.properties` keys with a leading `#` or `!` are now escaped on write so they survive a
+  reload (those characters start a comment line otherwise).
+- A single unparsable `.po` file no longer aborts translation for the whole directory; the
+  gettext path also translates on a copy of the settings instead of mutating the caller's.
+- The README stated Python 3.13+ was required; the actual minimum (matching
+  `requires-python` and CI) is 3.10+.
+
+### Security
+
+- The web UI now rejects cross-host requests on the loopback listener (DNS-rebinding
+  protection), and injects settings state into the page via `|tojson` so a config value
+  can't break out of the `<script>` tag.
+- Rendered Markdown on the Documentation/Changelog pages is sanitized (scripts, event
+  handlers and `javascript:` links stripped).
+- The local/OpenAI-compatible LLM base URL is restricted to `http(s)` on both the CLI and
+  web paths, closing an SSRF vector.
+- The MCP server confines config/input/output paths to its working directory, drops the
+  misleading unused `config` argument on `deepl_usage`, and keeps partial logs on
+  unexpected errors instead of losing them.
+- The web UI's upload session store is now bounded, with temp directories cleaned up on
+  exit and pruned over time.
+- `*config.json` is gitignored and dockerignored so local config variants can't be
+  accidentally committed or baked into the Docker image.
+- The Docker image now runs as a non-root user with its base image pinned by digest;
+  third-party GitHub Actions are pinned to a commit SHA.
 
 ## [0.1.0] — 2026-07-11
 
@@ -233,6 +259,6 @@ Initial public release.
 - API key from `DEEPL_API_KEY` env var or a `.env` file.
 - Offline test suite (pytest) and CI on Python 3.10–3.13.
 
-[1.0.0]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...HEAD
-[Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/lancedelgardo/deepl-i18n/releases/tag/v0.1.0

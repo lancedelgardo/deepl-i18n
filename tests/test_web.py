@@ -702,7 +702,7 @@ def test_render_strips_active_html(monkeypatch):
         "<script>alert(1)</script>\n\n"
         '<img src="local.png" onerror="alert(2)">\n\n'
         '<a href="javascript:alert(3)">x</a>\n\n'
-        "<iframe src=\"evil\"></iframe>\n"
+        '<iframe src="evil"></iframe>\n'
     )
     html, _, _ = docs.render(src)
     lowered = html.lower()

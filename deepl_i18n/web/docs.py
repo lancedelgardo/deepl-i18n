@@ -99,7 +99,7 @@ def render(text):
     # Python-Markdown sanitisiert NICHT — rohes HTML im Quelltext geht 1:1 durch. Wird das
     # Tool in einem Verzeichnis mit fremder README/CHANGELOG gestartet, waere ein
     # <script>/onload= darin sonst aktiv. Vor den uebrigen Transforms entschaerfen.
-    html = _sanitize(_strip_remote_images(_external_links_new_tab(_local_doc_links(html))))
+    html = _sanitize(_strip_unloadable_images(_external_links_new_tab(_local_doc_links(html))))
     return html, _sanitize(toc), None
 
 
@@ -135,9 +135,12 @@ def _local_doc_links(html):
     )
 
 
-def _strip_remote_images(html):
-    """Badges & Co. aus dem Netz nicht laden — die UI bleibt offline."""
-    return re.sub(r"<img\b[^>]*\bsrc=[\"']https?://[^>]*>", "", html, flags=re.IGNORECASE)
+def _strip_unloadable_images(html):
+    """Bilder entfernen, die die Web-UI nicht anzeigen kann: externe Badges (waeren ein
+    Netzwerk-Request — die UI bleibt offline) und lokale Pfade wie `docs/screenshots/...`
+    (es gibt dafuer keine Static-Route, sie waeren ein 404/kaputtes Bild). Auf GitHub
+    werden beide normal gerendert, das README bleibt dort unveraendert nuetzlich."""
+    return re.sub(r"<img\b[^>]*>", "", html, flags=re.IGNORECASE)
 
 
 def _external_links_new_tab(html):
