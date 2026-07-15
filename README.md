@@ -208,7 +208,7 @@ Two behaviours worth knowing before you point this at a commented file:
   left untranslated.
 
 gettext `.po`/`.pot` has its own command (see [gettext](#gettext-po)). ARB template
-regeneration is still on the roadmap.
+regeneration is not implemented yet.
 
 ## gettext (.po)
 
@@ -524,12 +524,6 @@ Plain pip works too: `pip install -e .[dev] && pytest -q`. See
 
 CI runs the suite on Python 3.10–3.13 via GitHub Actions (`.github/workflows/ci.yml`),
 installing exactly the versions pinned in `uv.lock`.
-
-## Roadmap
-
-This project is being generalized from an internal tool into a public, DeepL-first i18n
-CLI. See [ROADMAP.md](ROADMAP.md) for planned work (unified CLI, `pip` install, glossary
-support, more providers, an MCP server, more file formats, and more).
 
 ## License
 
