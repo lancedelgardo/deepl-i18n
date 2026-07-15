@@ -368,6 +368,45 @@ def known_source_languages():
     return list(FALLBACK_SOURCE_LANGUAGES), "Built-in list (no DeepL cache yet)"
 
 
+def known_languages_named(config):
+    """[(code, name)] fuer die Zielsprachen-Vorschlaege — der Name kommt aus dem
+    DeepL-Cache ({code: {name, ...}}). Ohne Cache: name = code."""
+    candidates = [os.path.join(os.getcwd(), "supported_languages.json")]
+    targets = config.get("targets") if isinstance(config, dict) else None
+    if isinstance(targets, dict):
+        for tgt in targets.values():
+            if isinstance(tgt, dict) and tgt.get("output_dir"):
+                candidates.append(os.path.join(tgt["output_dir"], "supported_languages.json"))
+    for path in candidates:
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict) and data:
+            return sorted((c, (v.get("name") if isinstance(v, dict) else c) or c) for c, v in data.items())
+    return [(c, c) for c in FALLBACK_LANGUAGES]
+
+
+def known_source_languages_named():
+    """[(code, name)] fuer die Quellsprachen-Vorschlaege. Mit Key kommen die Namen live
+    von DeepL (und werden gecacht); ohne Key nur die Codes aus der eingebauten Liste."""
+    path = os.path.join(os.getcwd(), SOURCE_CACHE_FILE)
+    try:
+        import deepl
+
+        from ..core import load_api_key, load_source_languages
+
+        data = load_source_languages(deepl.Translator(load_api_key()), path)
+        if isinstance(data, dict) and data:
+            return sorted(data.items())
+    except Exception:
+        pass
+    return [(c, c) for c in FALLBACK_SOURCE_LANGUAGES]
+
+
 def test_placeholder(pattern, text):
     """Testet das Platzhalter-Regex mit Pythons re — NICHT im Browser, denn die
     JS-Regex-Syntax weicht ab und wuerde ein falsches Bild geben."""

@@ -28,7 +28,8 @@
          Klick ins Feld — dann sieht man keine Vorschlaege. #}
       <input class="input" id="u-src" name="source_lang" list="src-langs"
         value="{{ prior.source_lang or 'EN' }}">
-      <datalist id="src-langs">{% for l in source_languages %}<option value="{{ l }}">{% endfor %}</datalist>
+      {# value bleibt der reine Code, der sichtbare Text zeigt zusaetzlich den Namen. #}
+      <datalist id="src-langs">{% for code, name in source_languages %}<option value="{{ code }}">{{ code }} — {{ name }}</option>{% endfor %}</datalist>
     </div>
     <div class="field">
       <label class="lbl">Target languages
@@ -39,7 +40,7 @@
       <div class="lchips" id="u-tgt-chips"></div>
       <input class="input" id="u-tgt-add" list="tgt-langs"
         placeholder="add a language and press Enter" style="margin-top: 8px">
-      <datalist id="tgt-langs">{% for l in languages %}<option value="{{ l }}">{% endfor %}</datalist>
+      <datalist id="tgt-langs">{% for code, name in languages %}<option value="{{ code }}">{{ code }} — {{ name }}</option>{% endfor %}</datalist>
     </div>
   </div>
 

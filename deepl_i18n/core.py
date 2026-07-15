@@ -420,21 +420,25 @@ def load_supported_languages(translator, supported_lang_path):
 
 
 def load_source_languages(translator, path):
-    """Die QUELL-Sprachen von DeepL — eine andere Liste als die Zielsprachen!
+    """Die QUELL-Sprachen von DeepL als {code: name} — eine ANDERE Liste als die Zielsprachen.
 
     Ziele kennen Regionsvarianten (EN-US, EN-GB, PT-BR), Quellen nicht: als source_lang
     akzeptiert DeepL nur "EN"/"PT". Wer die Zielliste fuer das Quellfeld anbietet, fuehrt
-    direkt in "Value for 'source_lang' not supported". Gecacht wie die Zielliste."""
+    direkt in "Value for 'source_lang' not supported". Der Name (z.B. "German") kommt aus
+    der API und wird fuer die Anzeige "DE — German" genutzt. Gecacht wie die Zielliste."""
     if os.path.exists(path):
         age_days = (time.time() - os.path.getmtime(path)) / 86400
         if age_days < CACHE_MAX_AGE_DAYS:
             with open(path, encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+            if isinstance(data, dict) and data:  # aktuelles Format {code: name}
+                return data
+            # alter Cache (nur Codes) -> ignorieren und neu holen (mit Namen)
 
-    codes = sorted(lang.code.upper() for lang in api_call(translator.get_source_languages))
+    result = {lang.code.upper(): lang.name for lang in api_call(translator.get_source_languages)}
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(codes, f, indent=2)
-    return codes
+        json.dump(result, f, indent=2, ensure_ascii=False)
+    return result
 
 
 def count_string_keys(data):

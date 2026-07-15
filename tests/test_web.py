@@ -178,6 +178,21 @@ def test_estimate_route_honours_override(project):
     assert "Keys to translate" in over
 
 
+def test_upload_language_suggestions_show_the_name(project):
+    # Die Vorschlaege sollen "DE — German" zeigen, der Wert bleibt der Code.
+    (project / "supported_languages.json").write_text(
+        json.dumps(
+            {"DE": {"name": "German", "supports_formality": True}, "FR": {"name": "French", "supports_formality": True}}
+        ),
+        encoding="utf-8",
+    )
+    named = config_store.known_languages_named({})
+    assert ("DE", "German") in named
+    html = create_app().test_client().get("/upload").data.decode()
+    assert "DE — German" in html
+    assert '<option value="DE">' in html  # Wert ist der reine Code
+
+
 def test_upload_form_remembers_inputs_via_token(project):
     # "Back to Upload" darf die Eingaben nicht verlieren: /upload?token= fuellt das
     # Formular aus der Session vor und nennt die bereits hochgeladene Datei.

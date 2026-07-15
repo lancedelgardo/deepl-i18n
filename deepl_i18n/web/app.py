@@ -217,9 +217,10 @@ def create_app(config_path=None):
 
     @app.get("/upload")
     def upload():
-        # Zielsprachen-Vorschlaege (DeepL-Liste, gecacht); freie Eingaben bleiben erlaubt.
-        languages, _ = config_store.known_languages(None)
-        source_languages, _ = config_store.known_source_languages()
+        # Vorschlaege als (code, name)-Paare -> Anzeige "DE — German"; freie Eingaben
+        # bleiben erlaubt (der Wert ist immer nur der Code).
+        languages = config_store.known_languages_named(None)
+        source_languages = config_store.known_source_languages_named()
         prior, filename, token = _upload_form_defaults(request.args.get("token"))
         return _page(
             "upload",

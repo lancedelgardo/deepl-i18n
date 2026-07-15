@@ -48,7 +48,10 @@
   }
 
   function add(raw) {
-    const code = raw.trim().replace(/,/g, '');
+    // Die Vorschlaege zeigen "CODE — Name"; sollte der ganze String reinkommen (getippt
+    // oder eingefuegt), nur den Code vor dem Gedankenstrich nehmen. "EN-US" nutzt einen
+    // normalen Bindestrich, kein "—", und bleibt daher unangetastet.
+    const code = raw.split('—')[0].trim().replace(/,/g, '');
     if (!code) return;
     // DeepL-Codes sind Grossbuchstaben; bekannte normalisieren, freie so lassen wie getippt.
     const norm = known.has(code.toUpperCase()) ? code.toUpperCase() : code;
