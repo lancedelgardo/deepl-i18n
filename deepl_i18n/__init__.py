@@ -1,6 +1,6 @@
 """deepl-i18n — DeepL-first translation of JSON localization files."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 from .core import (
     ConfigError,
@@ -14,6 +14,7 @@ from .core import (
     load_config,
     load_glossary_file,
     run,
+    translate_target,
 )
 
 __all__ = [
@@ -28,5 +29,6 @@ __all__ = [
     "load_config",
     "load_glossary_file",
     "run",
+    "translate_target",
     "__version__",
 ]

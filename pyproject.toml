@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepl-i18n"
-version = "0.1.0"
-description = "DeepL-first translation of JSON localization files, with placeholder-safety and a local-LLM fallback."
+version = "1.0.0"
+description = "DeepL-first translation of localization files (JSON, YAML, .arb, .strings, .properties, Android XML, CSV, gettext), with placeholder-safety, a web UI, an MCP server and a local-LLM fallback."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -21,9 +21,24 @@ classifiers = [
 dependencies = ["deepl>=1.16,<2"]
 
 [project.optional-dependencies]
-yaml = ["pyyaml>=6"]
+yaml = ["ruamel.yaml>=0.18"]
 mcp = ["mcp>=1.2"]
-dev = ["pytest", "pyyaml>=6"]
+# markdown: rendert README/CHANGELOG auf der Doku- und Changelog-Seite. Fehlt es,
+# zeigt die UI den Rohtext statt einer Fehlerseite — deshalb kein Kern-Dependency.
+ui = ["flask>=3", "markdown>=3.5"]
+po = ["polib>=1.2"]
+rich = ["rich>=13"]
+completion = ["argcomplete>=3"]
+dev = [
+    "pytest",
+    "ruamel.yaml>=0.18",
+    "ruff",
+    "flask>=3",
+    "markdown>=3.5",
+    "polib>=1.2",
+    "rich>=13",
+    "argcomplete>=3",
+]
 
 [project.urls]
 Repository = "https://github.com/lancedelgardo/deepl-i18n"
@@ -34,7 +49,21 @@ deepl-i18n = "deepl_i18n.cli:main"
 deepl-i18n-mcp = "deepl_i18n.mcp_server:main"
 
 [tool.setuptools]
-packages = ["deepl_i18n"]
+packages = ["deepl_i18n", "deepl_i18n.web"]
+
+[tool.setuptools.package-data]
+"deepl_i18n.web" = ["templates/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+# B904: wir wandeln absichtlich in eine saubere ConfigError um (CLI faengt sie ab) —
+# die Exception-Kette ist hier nicht relevant.
+ignore = ["B904"]
+

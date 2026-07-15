@@ -78,3 +78,24 @@ def test_key_without_placeholder_not_retried():
     res = translate_missing_batched(t, "EN-US", missing, True, _settings())
     assert res["a"] == "Danke"
     assert t.single_calls == 0
+
+
+def test_duplicate_source_text_translated_once():
+    # Gleiche Quelltexte werden nur einmal uebersetzt (Translation-Memory pro Lauf)
+    t = IdentityTranslator()
+    stats = {"billed": 0}
+    missing = [("a", "OK"), ("b", "OK"), ("c", "Cancel")]
+    res = translate_missing_batched(t, "EN-US", missing, True, _settings(), stats=stats)
+    assert res == {"a": "OK", "b": "OK", "c": "Cancel"}
+    assert t.list_calls == 1
+    # "OK" nur EINMAL abgerechnet: len("OK") + len("Cancel"), nicht 3x
+    assert stats["billed"] == len("OK") + len("Cancel")
+
+
+def test_duplicate_corruption_retries_once_for_all_keys():
+    # Ein beschaedigter, geteilter Quelltext wird nur EINMAL einzeln nachuebersetzt
+    t = CorruptOnBatchTranslator()
+    missing = [("a", "Hi {{n}}"), ("b", "Hi {{n}}")]
+    res = translate_missing_batched(t, "EN-US", missing, True, _settings())
+    assert res == {"a": "Hi {{n}}", "b": "Hi {{n}}"}
+    assert t.single_calls == 1

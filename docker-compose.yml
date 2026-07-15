@@ -1,0 +1,17 @@
+# Startet die Web-UI im Container. Deinen DeepL-Key als env uebergeben, dein Projekt
+# (config.json + Locale-Dateien) wird nach /work gemountet.
+#
+#   DEEPL_API_KEY=dein-key docker compose up
+#
+# UI dann unter http://127.0.0.1:8765
+services:
+  deepl-i18n:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765" # nur lokal erreichbar, nicht im Netz
+    environment:
+      - DEEPL_API_KEY=${DEEPL_API_KEY:-}
+    volumes:
+      - ./:/work
+    working_dir: /work
+    command: ["serve", "--host", "0.0.0.0", "--no-browser"]

@@ -1,0 +1,46 @@
+name: "deepl-i18n"
+description: "Translate i18n localization files with DeepL (only missing keys)."
+branding:
+  icon: globe
+  color: blue
+
+inputs:
+  target:
+    description: "Target key from your config.json"
+    required: true
+  config:
+    description: "Path to config.json (default: ./config.json)"
+    required: false
+    default: ""
+  args:
+    description: "Extra arguments passed to `deepl-i18n translate` (e.g. --parallel 4)"
+    required: false
+    default: ""
+  python-version:
+    description: "Python version to use"
+    required: false
+    default: "3.12"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install deepl-i18n
+      shell: bash
+      run: pip install deepl-i18n
+    - name: Translate
+      shell: bash
+      # Inputs ueber env reichen, NICHT direkt via ${{ }} in den Skripttext interpolieren —
+      # sonst koennte ein Aufrufer Shell-Befehle einschleusen (z.B. target: '"; rm -rf /').
+      # Als env-Wert expandiert, wird der Inhalt nicht als Shell-Syntax interpretiert.
+      env:
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: |
+        CONFIG_ARG=""
+        if [ -n "$INPUT_CONFIG" ]; then CONFIG_ARG="--config $INPUT_CONFIG"; fi
+        deepl-i18n $CONFIG_ARG translate "$INPUT_TARGET" $INPUT_ARGS

@@ -13,8 +13,7 @@ def _write(tmp_path, data):
 
 
 def test_load_and_entries(tmp_path):
-    path = _write(tmp_path, {"doNotTranslate": ["Brand"],
-                             "terms": {"Turnier": {"fr": "tournoi"}}})
+    path = _write(tmp_path, {"doNotTranslate": ["Brand"], "terms": {"Turnier": {"fr": "tournoi"}}})
     g = load_glossary_file(path)
     assert g["doNotTranslate"] == ["Brand"]
     assert build_glossary_entries(g, "FR") == {"Brand": "Brand", "Turnier": "tournoi"}
@@ -49,3 +48,26 @@ def test_bad_terms(tmp_path):
 def test_missing_file(tmp_path):
     with pytest.raises(ConfigError):
         load_glossary_file(str(tmp_path / "does-not-exist.json"))
+
+
+def test_load_glossary_csv(tmp_path):
+    p = tmp_path / "g.csv"
+    p.write_text("term,FR,ES\nTurnier,tournoi,torneo\nBeerpongMe,,\n", encoding="utf-8")
+    g = load_glossary_file(str(p))
+    assert g["terms"] == {"Turnier": {"FR": "tournoi", "ES": "torneo"}}
+    assert g["doNotTranslate"] == ["BeerpongMe"]  # leere Sprachzellen -> verbatim
+    assert build_glossary_entries(g, "FR") == {"BeerpongMe": "BeerpongMe", "Turnier": "tournoi"}
+
+
+def test_load_glossary_tsv(tmp_path):
+    p = tmp_path / "g.tsv"
+    p.write_text("term\tDE\nCup\tBecher\n", encoding="utf-8")
+    g = load_glossary_file(str(p))
+    assert g["terms"] == {"Cup": {"DE": "Becher"}}
+
+
+def test_glossary_csv_bad_header(tmp_path):
+    p = tmp_path / "g.csv"
+    p.write_text("wrong,FR\nX,y\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_glossary_file(str(p))

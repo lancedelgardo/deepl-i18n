@@ -1,0 +1,44 @@
+name: Release binaries
+
+# Baut Standalone-Binaries fuer Windows/macOS/Linux und haengt sie an den Release
+# des getaggten Commits (Tag `v*`, z.B. v1.0.0).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # mcp gehoert dazu: das Binary ist die EINZIGE ausfuehrbare Datei, die ein
+      # Nutzer ohne Python bekommt — und `deepl-i18n mcp` ist dort der MCP-Server.
+      - name: Install
+        run: pip install ".[yaml,po,ui,rich,mcp]" pyinstaller
+      # Die .spec buendelt Templates/Statics und README/CHANGELOG. Ohne sie startet zwar
+      # die CLI, aber jede Seite der Web-UI wirft TemplateNotFound.
+      - name: Build binary
+        run: pyinstaller deepl-i18n.spec --noconfirm
+      - name: Rename per OS
+        shell: bash
+        run: |
+          cd dist
+          case "${{ runner.os }}" in
+            Windows) mv deepl-i18n.exe deepl-i18n-windows-x64.exe ;;
+            macOS)   mv deepl-i18n deepl-i18n-macos-x64 ;;
+            *)       mv deepl-i18n deepl-i18n-linux-x64 ;;
+          esac
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/deepl-i18n-*

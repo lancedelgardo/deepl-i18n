@@ -6,6 +6,205 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- The upload progress page has a **Cancel** button. Cancelling stops at the next batch
+  boundary, keeps everything translated up to that point, and shows the partial result as
+  "Stopped" (with DeepL, the characters already spent are not wasted).
+- When a translation fails (e.g. no DeepL key), the error page now offers **"Back to the
+  upload"** — which returns to a pre-filled form with the file still loaded — instead of only
+  a link to the dashboard that lost everything you had entered.
+- The upload wizard now translates in the **background with a real progress bar** instead of
+  a single blocking request whose only feedback was a button spinner. Clicking "Translate now"
+  goes to a progress page that fills key by key; the run keeps going if you navigate away, and
+  a pill in the header shows the progress on every page with a link back. The result stays
+  reachable at its own URL, so "Back to the upload" no longer loses it. This matters most for
+  slow local-model runs, which previously held an HTTP request open for minutes with no sign
+  of life.
+- The upload wizard can now translate with a **local / OpenAI-compatible model**, not just
+  DeepL — pick the engine on the upload form (DeepL stays the default) and give a server URL
+  and model. This makes the wizard usable for languages DeepL doesn't offer. The preview and
+  result pages adapt (no DeepL quota talk; token counts instead of billed characters).
+- The wizard's **target languages** are now a chip picker with type-to-search suggestions
+  from DeepL's list, and you can still enter any code by hand (flagged as custom — it needs a
+  local model). The source language gets the same suggestions.
+- The wizard **remembers your inputs**: "Back to the upload" returns to a pre-filled form and
+  keeps the file you already uploaded, so you can tweak the languages and preview again
+  without starting over.
+
+### Fixed
+
+- **Saving a DeepL key in Settings now updates the status immediately** (it used to keep
+  saying "not found" until you switched pages), and the header badge updates too.
+- **The Settings key status now reflects the `.env` file on disk.** Saving a key used to also
+  pin it into the process environment, which then shadowed the file — so editing or deleting
+  the `.env` by hand showed a stale key even after a reload. The key still takes effect right
+  away (the `.env` is read fresh on each translate), without the staleness.
+
+- On the dashboard, the **override** checkbox (and the language dropdown) had no effect on
+  "Preview · Cost" or "Check": those were plain links that never carried the checkbox state,
+  and `estimate()` didn't support override at all — so the cost preview always showed only
+  the missing keys, even when you meant to re-translate everything. The three actions now
+  share one form, the preview reflects override (re-translating all keys, shown as such) and
+  the chosen language, and the "Translate now" button on the preview carries override through.
+
+### Added
+
+- The standalone binary launched with no arguments (i.e. double-clicked) now starts the web
+  UI and opens the browser, instead of printing an argparse error into a console window that
+  flashes and closes. Explicit subcommands and the pip CLI are unchanged.
+
+### Changed
+
+- Reworked the first-run experience. With no `config.json` (the state you land in after
+  double-clicking the binary) the dashboard now leads with a plain-language choice — "Just
+  try it" (the upload wizard, no setup) vs. "Set up a project" (a `config.json` for repeated
+  runs) — instead of a CLI-flavoured "config not found, copy config.example.json, pass
+  --config" error. A config with no targets is no longer a blank dead-end but an explicit
+  "no targets yet" card that points at Settings and the wizard.
+
+## [1.0.0] — 2026-07-14
+
+First stable release. Full reference: see the **Documentation** page in the web UI
+(`deepl-i18n serve` → Documentation), or [README.md](README.md).
+
+### Highlights
+
+- **Translate only what's missing.** Existing translations are kept, obsolete keys removed.
+- **Placeholders stay intact.** `{{ name }}`, `%s`, `{0}` — configurable pattern, with
+  integrity checks that catch corruption.
+- **8 file formats.** JSON, YAML (comments preserved), Java `.properties`, iOS `.strings`,
+  Flutter `.arb` (`@@locale` set), Android `strings.xml` (arrays + plurals), CSV, gettext `.po`.
+- **Know the cost first.** `--dry-run` estimates keys, characters and free-tier fit —
+  no API key needed.
+- **CI gate.** `check` exits non-zero on missing keys or broken placeholders. `--json`
+  everywhere. Reusable GitHub Action included.
+- **Translation memory.** Repeated source strings ("OK", "Cancel") are translated once
+  per run, not once per key.
+- **Glossary.** `doNotTranslate` + fixed terms, as JSON or CSV, via native ephemeral
+  DeepL glossaries.
+- **Tone control.** `context` and `formality` (global or per language).
+- **Web UI** (`serve`): dashboard, settings editor, upload wizard (no `config.json` needed),
+  MCP setup page with self-test, docs and changelog. Local-only, light/dark.
+- **MCP server.** Four tools for Claude Desktop / Claude Code, three of them free.
+- **Any OpenAI-compatible LLM** as an alternative engine (LM Studio, Ollama, OpenAI, Groq …),
+  plus `compare` to put it side by side with DeepL.
+- **Watch mode** with optional auto-commit; `--parallel` for concurrent languages.
+- **Ships as** a pip package, a standalone binary (Windows/macOS/Linux) and a Docker image.
+
+### Added
+
+- Web UI **Documentation** and **Changelog** pages: `README.md` and `CHANGELOG.md` rendered
+  in the browser (remote images such as badges are stripped, so the UI stays offline).
+- The web UI is now entirely in English.
+- Web UI redesign: sidebar navigation, light/dark theme, proper typography and spacing,
+  loading states on the buttons that cost quota (no more double-submitting a translation
+  run), and a favicon. Templates and assets moved out of the inline strings in `app.py`
+  into real `templates/` and `static/` files.
+- Web UI **Settings** page: edits `config.json` from the browser — languages, formality
+  (global or per language), model type, file format, context, glossary, filename overrides
+  and targets, with a live tester for the placeholder regex (evaluated with Python's `re`,
+  not the browser's). Validated with the same `build_settings()` the CLI uses, written
+  atomically with a `.bak`, unmanaged fields preserved, and a config that is missing or
+  broken is handled rather than clobbered. The API key goes to `.env`, never to
+  `config.json`, and is only ever displayed masked.
+- Web UI **MCP** page: install status, absolute path to the executable, a ready-to-copy
+  client snippet, and a self-test that starts the server and performs a real
+  `initialize` + `tools/list` handshake over stdio.
+- Web UI: `POST` requests from a foreign `Origin` are rejected — the UI can now write files,
+  so another tab in the same browser must not be able to drive it.
+- Per-run translation memory: identical source strings are translated only once and reused
+  across all keys, saving DeepL characters when values repeat (e.g. "OK", "Cancel"). A
+  shared corrupted string is also retried only once.
+- Ruff linting + formatting, enforced in CI (separate `lint` job); pre-commit config and
+  GitHub issue/PR templates.
+- Per-language formality: `formality` may be an object `{ "FR": "more", "DE": "less" }`.
+- Any OpenAI-compatible LLM (hosted or local): `local`/`llm` command with `--base-url`
+  and `--api-key` (env `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`) — works with OpenAI, Groq,
+  Together, Azure, Ollama, LM Studio, …
+- Glossary files may be CSV/TSV (`term,FR,ES,…`), not just JSON.
+- `translate --parallel N` translates N target languages concurrently (buffered output,
+  one DeepL client per thread).
+- Reusable GitHub Action (`uses: lancedelgardo/deepl-i18n@main`) plus a documented
+  auto-translate + open-PR workflow.
+- `watch --auto-commit` commits the updated translation files after each run.
+- The per-run translation memory now also applies to the local/LLM path.
+- Local web UI (`deepl-i18n serve`, extra `[ui]`): a config dashboard and an upload wizard
+  (preview/check/translate, per-language diff, ZIP download); binds to 127.0.0.1 only.
+  Backed by a new structured `translate_target()` core function.
+- gettext support (`deepl-i18n po`, extra `[po]`, via polib): fills empty `msgstr` from the
+  `msgid` in `.po`/`.pot` files, with plural handling (extra forms marked `fuzzy`); target
+  language inferred from the file header/name.
+- Pretty terminal output via optional `rich` (extra `[rich]`): colors, tables and progress
+  bars (a per-language bar in `--parallel` mode); falls back to plain output when `rich`
+  isn't installed or output isn't a terminal (`NO_COLOR` respected).
+- `--json` output for `translate` (and `--dry-run`) and `check`, for scripts/CI.
+- Flutter `.arb`: the target file's `@@locale` is now set to the target language
+  (e.g. `de`, `pt_PT`) so generated files are Flutter-valid.
+- Optional shell completion via argcomplete (extra `[completion]`), including completion of
+  target names from `config.json`.
+- YAML now preserves comments and formatting on write (switched the `[yaml]` extra from
+  PyYAML to ruamel.yaml, round-trip mode).
+- `python -m deepl_i18n` entry point.
+- Distribution: standalone binaries for Windows/macOS/Linux (PyInstaller, built and attached
+  to each GitHub release) and a Docker image / `docker-compose.yml` for the web UI.
+
+### Changed
+
+- `translate --dry-run` now runs entirely **without an API key** — it no longer
+  instantiates the DeepL client, so you can estimate scope/cost before signing up. (The
+  online language-support check and quota display only happen on a real translate run.)
+- **`compare` now really calls DeepL.** Its "DeepL" column used to be nothing but the
+  contents of the existing target file. Run `local` first (which writes that file) and
+  `compare` was silently comparing the local model against its own output — labelled as
+  DeepL. It now translates the source live for the comparison (and says up front how many
+  characters that costs, and what was billed afterwards), while still showing the target
+  file's current contents as a separate line. Nothing is written.
+
+### Fixed
+
+- **The standalone binary shipped a broken web UI.** Every page died with
+  `TemplateNotFound`: PyInstaller does not read `package-data` from `pyproject.toml`, and
+  `--collect-submodules` only picks up `.py` files, so no template, stylesheet or script
+  made it into the binary — and `README.md`/`CHANGELOG.md`, which the Documentation and
+  Changelog pages read at runtime, were missing too. The build is now defined by a checked-in
+  `deepl-i18n.spec` (also removes the `--add-data` separator trap: `;` on Windows, `:`
+  elsewhere, in a three-platform matrix).
+- **The MCP server could not be started from the standalone binary.** It has no separate
+  `deepl-i18n-mcp` executable, so the web UI fell back to `sys.executable -m
+  deepl_i18n.mcp_server` — which called the binary with a subcommand it does not have
+  (`invalid choice: 'deepl_i18n.mcp_server'`). There is now a `deepl-i18n mcp` subcommand
+  that runs the stdio server, and the MCP page prints it. It also helps pip installs where
+  the scripts directory is not on the MCP client's PATH — the cause of the original
+  `Failed to reconnect`.
+- **A failed translation no longer overwrites a good one, and no longer reports success.**
+  When a key could not be translated (expired key, quota exhausted, network error, DeepL
+  outage, invalid `source_lang`), the empty string was written to the target file as if it
+  were the translation — with `--override` that replaced the existing, correct translation
+  with `""` — and the run still printed "All translations finished." and exited 0. In CI that
+  was a green run that committed empty strings. Failed keys are now left untouched, listed
+  explicitly, and the run exits non-zero. Applies to `translate`, `po` and the local/LLM path
+  alike; `translate_target()` (web UI, MCP) reports them in a new `failures` field.
+- The Settings page offered DeepL's **target** languages in the **source** language field.
+  DeepL does not accept region variants as a source (`EN-US`, `PT-BR`, `ZH-HANS` are targets
+  only), and plain `EN` was missing from the list entirely — so picking from the dropdown
+  produced a config that DeepL rejects with "Value for 'source_lang' not supported". The
+  field now uses DeepL's source-language list, and saving a target-only code warns.
+- Links to `README.md` / `CHANGELOG.md` inside the rendered docs now point at the UI's
+  `/docs` and `/changelog` routes instead of 404ing.
+- `--config` is now accepted **after** the subcommand too (`deepl-i18n translate app
+  --config x.json`), not just before it. The intuitive form used to die with an argparse
+  "unrecognized arguments" error and exit code 2.
+- Documented two behaviours that surprised people: comments survive round-trips in YAML
+  only (`.properties`/`.strings` target files are rewritten from the parsed data), and
+  Android `translatable="false"` entries are not written to target files at all.
+- The MCP setup snippet in the README used a bare `deepl-i18n-mcp` command, which fails in
+  MCP clients because they start the process without the activated venv on `PATH`. It now
+  shows the absolute path, and the new MCP page in the web UI prints yours.
+- The Docker docs now say what the compose setup actually requires: paths in `config.json`
+  must be relative and inside the mounted folder. Absolute or sibling-directory paths (the
+  normal case for a real project) are unreachable in the container.
+
 ## [0.1.0] — 2026-07-11
 
 Initial public release.
@@ -34,5 +233,6 @@ Initial public release.
 - API key from `DEEPL_API_KEY` env var or a `.env` file.
 - Offline test suite (pytest) and CI on Python 3.10–3.13.
 
+[1.0.0]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...HEAD
 [Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/lancedelgardo/deepl-i18n/releases/tag/v0.1.0

@@ -1,0 +1,19 @@
+# Secrets / lokale Config nie ins Image
+.env
+apikey.txt
+config.json
+
+# Build-/Umgebungs-Artefakte
+venv/
+.venv/
+dist/
+dist_bin/
+build/
+build_bin/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.git/
+.github/
+.claude/
+memory/
