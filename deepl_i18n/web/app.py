@@ -25,10 +25,29 @@ from . import config_store, docs, mcp_status
 # Upload-Sessions: token -> Verzeichnis mit hochgeladener Quelldatei + Ausgaben
 _SESSIONS = {}
 
+# Laufende/fertige Uebersetzungs-Jobs: token -> {status, done, total, result, error, ...}.
+# Ein Uebersetzungslauf laeuft im Hintergrund-Thread, damit die Seite einen echten
+# Fortschrittsbalken zeigen kann und ein langer (lokaler) Lauf keinen minutenlangen
+# HTTP-Request offen haelt. Das Ergebnis bleibt am Token abrufbar -> wieder aufrufbar.
+_JOBS = {}
+
 # Der lokale/LLM-Pfad (local.py) konfiguriert Base-URL/Key ueber Modul-Globals. Damit
 # zwei parallele Browser-Tabs sich nicht die Endpoints ueberschreiben, wird jede lokale
 # Uebersetzung serialisiert. Fuer einen Einzelnutzer auf 127.0.0.1 genuegt das.
 _LOCAL_LOCK = threading.Lock()
+
+
+def _active_job():
+    """(token, job) fuer die Header-Anzeige: der zuletzt LAUFENDE Job, oder ein gerade
+    FERTIGER/fehlgeschlagener, den man noch nicht angesehen hat (damit man zurueckfindet,
+    wenn er fertig wurde, waehrend man woanders war). Nach dem Ansehen verschwindet er."""
+    for token, job in reversed(list(_JOBS.items())):
+        if job.get("status") == "running":
+            return token, job
+        if job.get("status") in ("done", "error") and not job.get("viewed"):
+            return token, job
+    return None
+
 
 # Steuert, welcher Nav-Eintrag in der Sidebar aktiv ist.
 NAV_GROUP = {
@@ -38,6 +57,7 @@ NAV_GROUP = {
     "result": "dash",
     "upload": "up",
     "upload_estimate": "up",
+    "upload_translate": "up",
     "settings": "settings",
     "mcp": "mcp",
     "docs": "docs",
@@ -93,6 +113,9 @@ def create_app(config_path=None):
 
     def _page(page, template, **kwargs):
         current_target = kwargs.pop("current_target", None)
+        # Laeuft irgendwo ein Uebersetzungs-Job, zeigt der Header auf JEDER Seite eine
+        # Pille mit Fortschritt + Link zurueck (falls man weggeklickt hat).
+        active = _active_job()
         return render_template(
             template,
             page=page,
@@ -100,6 +123,7 @@ def create_app(config_path=None):
             key_ok=_key_ok(),
             current_target=current_target,
             nav_target=_nav_target(current_target),
+            active_job=({"token": active[0], **active[1]} if active else None),
             **kwargs,
         )
 
@@ -283,27 +307,86 @@ def create_app(config_path=None):
         if not isinstance(sess, dict):
             return _error("Session expired — please upload the file again.")
         engine = sess["form"].get("engine", "deepl")
+        api_key = request.form.get("api_key", "").strip()  # jetzt lesen — im Thread gibt es keinen request
+
         try:
             settings = _upload_settings(sess["form"])
-            if engine == "local":
-                result = _translate_local(sess, settings)
-            else:
-                # Key nur an DIESEN Aufruf reichen — nicht global in os.environ setzen.
-                api_key = request.form.get("api_key", "").strip()
-                result = core.translate_target(sess["src"], sess["dir"], settings, api_key=api_key or None)
+            total = core.count_missing_units(sess["src"], sess["dir"], settings)
         except ConfigError as e:
             return _error(str(e))
-        except ApiError as e:
-            # DeepL: meist ein falsch eingetippter Key. Local: Server nicht erreichbar.
-            heading = "The local model server is not reachable" if engine == "local" else "DeepL is not reachable"
-            return _error(str(e), heading=heading)
+
+        job = {
+            "status": "running",
+            "done": 0,
+            "total": total,
+            "result": None,
+            "error": None,
+            "title": os.path.basename(sess["src"]),
+            "engine": engine,
+        }
+        _JOBS[token] = job
+
+        def on_advance():
+            job["done"] += 1
+
+        def work():
+            # Laeuft im Hintergrund-Thread: nur core/local, kein request/render.
+            try:
+                if engine == "local":
+                    result = _translate_local(sess, settings, api_key, on_advance=on_advance)
+                else:
+                    result = core.translate_target(
+                        sess["src"], sess["dir"], settings, api_key=api_key or None, on_advance=on_advance
+                    )
+                job["result"] = result
+                job["status"] = "done"
+            except (ConfigError, ApiError) as e:
+                job["error"] = str(e)
+                job["status"] = "error"
+            except Exception as e:  # noqa: BLE001 — sonst stirbt der Thread stumm
+                job["error"] = f"Unexpected error: {e}"
+                job["status"] = "error"
+
+        threading.Thread(target=work, daemon=True).start()
+        return _page(
+            "upload_translate", "translating.html", token=token, total=total, engine=engine, title=job["title"]
+        )
+
+    @app.get("/upload/status/<token>")
+    def upload_status(token):
+        job = _JOBS.get(token)
+        if not isinstance(job, dict):
+            return jsonify({"status": "missing"})
+        return jsonify({k: job[k] for k in ("status", "done", "total", "error")})
+
+    @app.get("/upload/result/<token>")
+    def upload_result(token):
+        job = _JOBS.get(token)
+        if not isinstance(job, dict):
+            return _error("Session expired — please upload the file again.")
+        if job["status"] == "running":
+            # Noch nicht fertig -> wieder die Fortschrittsseite (revisitable).
+            return _page(
+                "upload_translate",
+                "translating.html",
+                token=token,
+                total=job["total"],
+                engine=job["engine"],
+                title=job["title"],
+            )
+        job["viewed"] = True  # angesehen -> aus der Header-Pille nehmen
+        if job["status"] == "error":
+            heading = (
+                "The local model server is not reachable" if job["engine"] == "local" else "DeepL is not reachable"
+            )
+            return _error(job["error"], heading=heading)
         return _page(
             "result",
             "translate_result.html",
-            result=result,
-            title=os.path.basename(sess["src"]),
+            result=job["result"],
+            title=job["title"],
             download_token=token,
-            engine=engine,
+            engine=job["engine"],
         )
 
     @app.get("/download/<token>")
@@ -490,24 +573,23 @@ def local_default_model():
     return local.DEFAULT_MODEL
 
 
-def _translate_local(sess, settings):
+def _translate_local(sess, settings, api_key, on_advance=None):
     """Uebersetzt die Wizard-Datei mit dem lokalen/OpenAI-kompatiblen Modell.
 
     Der Endpoint (base_url/api_key) wird pro Aufruf gesetzt; local.py haelt ihn in
-    Modul-Globals, deshalb serialisiert die Lock parallele Tabs. Der API-Key kommt aus
-    DIESEM Request (nicht der Session — er wird nicht gemerkt)."""
+    Modul-Globals, deshalb serialisiert die Lock parallele Tabs. api_key wird vom Aufrufer
+    uebergeben (im Hintergrund-Thread gibt es keinen request-Kontext mehr)."""
     from .. import local
 
     base_url = sess["form"].get("llm_base_url") or local.BASE_URL
     model = sess["form"].get("llm_model") or local.DEFAULT_MODEL
-    api_key = request.form.get("api_key", "").strip()
 
     with _LOCAL_LOCK:
         local.set_endpoint(base_url, api_key)
         ok, msg = local.probe_server(model)
         if not ok:
             raise ApiError(msg)
-        result = local.translate_target_local(sess["src"], sess["dir"], settings, model)
+        result = local.translate_target_local(sess["src"], sess["dir"], settings, model, on_advance=on_advance)
     result["engine"] = "local"
     result["model"] = model
     result["server_note"] = msg  # z.B. "Modell noch nicht geladen" — Hinweis, kein Fehler

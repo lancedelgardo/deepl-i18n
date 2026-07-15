@@ -894,6 +894,31 @@ def estimate(input_path, output_dir, settings, lang_filter=None, override=False)
     }
 
 
+def count_missing_units(input_path, output_dir, settings, lang_filter=None, override=False):
+    """Anzahl der on_advance-Aufrufe, die eine Uebersetzung ausloesen wird = Summe der
+    EINDEUTIGEN fehlenden Texte je Sprache (Translation-Memory dedupliziert). Damit kennt
+    der Fortschrittsbalken sein Maximum, bevor der Lauf startet. 0 -> nichts zu tun."""
+    if not os.path.exists(input_path) or not os.path.isdir(output_dir):
+        return 0
+    fmt, ext = formats.detect(input_path, settings.file_format)
+    master_data = fmt.load(input_path)
+    languages = [lang_filter] if lang_filter else settings.output_languages
+
+    total = 0
+    for lang in languages:
+        output_path = _output_path(output_dir, lang, settings, ext)
+        existing = {}
+        if os.path.exists(output_path):
+            try:
+                existing = fmt.load(output_path)
+            except ConfigError:
+                existing = {}
+        cleaned = remove_obsolete_keys(master_data, existing)
+        missing = collect_missing_keys(master_data, cleaned, override=override)
+        total += len({text for _, text in missing})  # eindeutige Texte
+    return total
+
+
 def get_usage_info(translator=None):
     """DeepL-Kontingent als strukturiertes dict (fuer MCP/Skripte). Kann ApiError werfen."""
     if translator is None:
@@ -1271,10 +1296,15 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
     return 1 if (abort_reason or failures or errors) else 0
 
 
-def translate_target(input_path, output_dir, settings, lang_filter=None, override=False, backup=False, api_key=None):
+def translate_target(
+    input_path, output_dir, settings, lang_filter=None, override=False, backup=False, api_key=None, on_advance=None
+):
     """Strukturierte Uebersetzung fuer UI/programmatische Nutzung: schreibt die Dateien und
     gibt ein Ergebnis-dict zurueck (KEIN Print, kein Live-Balken). Reihenfolge wie run(),
     aber sequentiell und ohne Konsolenausgabe.
+
+    on_advance: optionaler Callback, einmal pro eindeutigem Text aufgerufen — fuer den
+    Fortschrittsbalken der Web-UI. Die Gesamtzahl liefert count_missing_units().
 
     Rueckgabe:
         {
@@ -1366,6 +1396,7 @@ def translate_target(input_path, output_dir, settings, lang_filter=None, overrid
                 glossary=glossary_obj,
                 stats=stats,
                 failures=lang_failures,
+                on_advance=on_advance,
             )
         except ApiError as e:
             # Bezahlte Uebersetzungen noch schreiben, dann abbrechen.

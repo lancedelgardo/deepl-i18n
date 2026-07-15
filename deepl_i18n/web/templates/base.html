@@ -74,6 +74,24 @@
           <span class="dot-accent" style="background: var(--warn)"></span>No API key
         {% endif %}
       </div>
+      {# Laeuft (oder endete gerade) ein Uebersetzungs-Job, zeigt der Header ihn auf jeder
+         Seite an — mit Link zurueck, falls man weggeklickt hat. Live per Poll (app.js). #}
+      {% if active_job %}
+        <a class="jobpill {{ 'done' if active_job.status != 'running' }}" id="jobpill"
+           href="{{ url_for('upload_result', token=active_job.token) }}" data-token="{{ active_job.token }}">
+          {% if active_job.status == 'running' %}
+            <span class="spin"></span><span id="jobpill-text">Translating {{ active_job.done }} / {{ active_job.total }}</span>
+          {% elif active_job.status == 'error' %}
+            <span id="jobpill-text">Translation failed →</span>
+          {% else %}
+            <span id="jobpill-text">Translation ready →</span>
+          {% endif %}
+        </a>
+      {% else %}
+        <a class="jobpill" id="jobpill" href="#" data-token="" hidden>
+          <span class="spin"></span><span id="jobpill-text"></span>
+        </a>
+      {% endif %}
       <div class="tt" id="theme-toggle">
         <button type="button" data-theme-set="light">Light</button>
         <button type="button" data-theme-set="dark">Dark</button>

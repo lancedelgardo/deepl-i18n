@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- The upload wizard now translates in the **background with a real progress bar** instead of
+  a single blocking request whose only feedback was a button spinner. Clicking "Translate now"
+  goes to a progress page that fills key by key; the run keeps going if you navigate away, and
+  a pill in the header shows the progress on every page with a link back. The result stays
+  reachable at its own URL, so "Back to the upload" no longer loses it. This matters most for
+  slow local-model runs, which previously held an HTTP request open for minutes with no sign
+  of life.
 - The upload wizard can now translate with a **local / OpenAI-compatible model**, not just
   DeepL — pick the engine on the upload form (DeepL stays the default) and give a server URL
   and model. This makes the wizard usable for languages DeepL doesn't offer. The preview and

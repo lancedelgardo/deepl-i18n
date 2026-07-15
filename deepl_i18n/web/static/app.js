@@ -39,6 +39,39 @@
       btn.innerHTML = '<span class="spin"></span>' + label;
     });
   });
+
+  // --- Header-Pille: laufenden Job live aktualisieren ----------------------
+  // Erscheint auf jeder Seite (base.html), solange ein Uebersetzungs-Job laeuft.
+  var pill = document.getElementById('jobpill');
+  if (pill && pill.dataset.token) {
+    var text = document.getElementById('jobpill-text');
+    var pollPill = function () {
+      fetch('/upload/status/' + pill.dataset.token, { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (s.status === 'running') {
+            text.textContent = 'Translating ' + (s.done || 0) + ' / ' + (s.total || 0);
+            setTimeout(pollPill, 1200);
+          } else if (s.status === 'done') {
+            pill.classList.add('done');
+            var sp = pill.querySelector('.spin');
+            if (sp) sp.style.display = 'none';
+            text.textContent = 'Translation ready →';
+            pill.href = '/upload/result/' + pill.dataset.token;
+          } else if (s.status === 'error') {
+            pill.classList.add('done');
+            var sp = pill.querySelector('.spin');
+            if (sp) sp.style.display = 'none';
+            text.textContent = 'Translation failed →';
+            pill.href = '/upload/result/' + pill.dataset.token;
+          } else {
+            pill.hidden = true;
+          }
+        })
+        .catch(function () { setTimeout(pollPill, 2000); });
+    };
+    pollPill();
+  }
 })();
 
 // Hilfen fuer settings.js / mcp.js

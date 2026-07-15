@@ -313,10 +313,11 @@ def translate_batch_local(model, lang, items):
     return result
 
 
-def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, failures=None):
+def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, failures=None, on_advance=None):
     """Uebersetzt alle fehlenden Keys in Chunks; einzeln nachuebersetzen wenn noetig.
     Gleiche Quelltexte werden nur einmal uebersetzt (Translation-Memory pro Lauf).
 
+    on_advance: optionaler Callback, einmal pro eindeutigem Text (fuer den Web-Fortschritt).
     Rueckgabe: dict full_key -> Text — NUR fuer erfolgreiche Keys. Gescheiterte fehlen,
     damit apply_translations() den vorhandenen Wert behaelt statt ihn mit "" zu killen."""
     # Eindeutige Quelltexte (Reihenfolge erhalten); full_key = Text selbst
@@ -334,6 +335,8 @@ def translate_missing_batched(model, lang, missing, chunk_size, warnings=None, f
                 text, warn = translate_text_local(model, lang, source_text)
             text_translation[source_text] = text  # None = fehlgeschlagen
             text_warning[source_text] = warn
+            if on_advance:
+                on_advance()
     print()
 
     # Uebersetzungen auf ALLE Keys verteilen; Warnungen/Fehler pro betroffenem Key
@@ -394,7 +397,9 @@ def check_server(model):
     return True
 
 
-def translate_target_local(input_path, output_dir, settings, model, lang_filter=None, override=False, backup=False):
+def translate_target_local(
+    input_path, output_dir, settings, model, lang_filter=None, override=False, backup=False, on_advance=None
+):
     """Strukturierte Uebersetzung ueber das lokale/OpenAI-kompatible Modell — das
     Gegenstueck zu core.translate_target(), aber ohne DeepL. Schreibt die Dateien und
     gibt ein dict in DERSELBEN Form zurueck (damit die Web-UI dieselben Templates nutzt),
@@ -452,7 +457,9 @@ def translate_target_local(input_path, output_dir, settings, model, lang_filter=
 
         warnings = []
         lang_failures = []
-        translations = translate_missing_batched(model, lang, missing, BATCH_SIZE, warnings, failures=lang_failures)
+        translations = translate_missing_batched(
+            model, lang, missing, BATCH_SIZE, warnings, failures=lang_failures, on_advance=on_advance
+        )
         translated_data = apply_translations(master_data, base_existing, translations)
         _backup_if_requested(output_path, backup)
         fmt.dump(translated_data, output_path, lang=lang)

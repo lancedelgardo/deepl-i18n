@@ -97,6 +97,18 @@ def test_translate_writes_files(tmp_path, monkeypatch):
     assert de == {"a": "Hallo", "b": "Bye", "c": "See"}
 
 
+def _wait_done(client, token, tries=100):
+    """Der Uebersetzungslauf laeuft im Hintergrund-Thread; auf 'done'/'error' warten."""
+    import time as _t
+
+    for _ in range(tries):
+        s = client.get(f"/upload/status/{token}").get_json()
+        if s["status"] in ("done", "error", "missing"):
+            return s
+        _t.sleep(0.02)
+    raise AssertionError("job did not finish in time")
+
+
 def test_upload_wizard_flow(tmp_path, monkeypatch):
     _mock_deepl(monkeypatch)
     client = create_app().test_client()
@@ -114,8 +126,14 @@ def test_upload_wizard_flow(tmp_path, monkeypatch):
     assert m, "Token nicht in der Vorschau gefunden"
     token = m.group(1).decode()
 
+    # translate startet jetzt einen Hintergrund-Job und zeigt die Fortschrittsseite
     r2 = client.post("/upload/translate", data={"token": token})
     assert r2.status_code == 200
+    assert b"Translating" in r2.data
+    assert _wait_done(client, token)["status"] == "done"
+
+    # Ergebnis ist am Token wieder aufrufbar (nicht nur als POST-Antwort)
+    assert client.get(f"/upload/result/{token}").status_code == 200
 
     r3 = client.get(f"/download/{token}")
     assert r3.status_code == 200
@@ -193,6 +211,59 @@ def test_upload_language_suggestions_show_the_name(project):
     assert '<option value="DE">' in html  # Wert ist der reine Code
 
 
+def test_count_missing_units_matches_unique_texts(tmp_path):
+    from deepl_i18n.core import build_settings, count_missing_units
+
+    # "OK" doppelt -> Translation-Memory zaehlt es EINMAL; das ist die on_advance-Zahl.
+    (tmp_path / "en.json").write_text(json.dumps({"a": "Save", "b": "OK", "c": "OK", "d": "Cancel"}), encoding="utf-8")
+    s = build_settings({"source_lang": "EN", "output_languages": ["DE"]})
+    assert count_missing_units(str(tmp_path / "en.json"), str(tmp_path), s) == 3  # Save, OK, Cancel
+
+
+def test_translate_job_reports_progress_and_is_revisitable(tmp_path, monkeypatch):
+    # Der Balken zaehlt pro eindeutigem Text hoch, und das Ergebnis bleibt am Token abrufbar.
+    _mock_deepl(monkeypatch)
+    client = create_app().test_client()
+    data = {
+        "file": (io.BytesIO(b'{"a": "One", "b": "Two", "c": "Three"}'), "en.json"),
+        "source_lang": "EN",
+        "target_langs": "DE",
+    }
+    est = client.post("/upload/estimate", data=data, content_type="multipart/form-data")
+    token = re.search(rb'name="token" value="([0-9a-f]+)"', est.data).group(1).decode()
+
+    client.post("/upload/translate", data={"token": token})
+    final = _wait_done(client, token)
+    assert final["status"] == "done"
+    assert final["total"] == 3 and final["done"] == 3  # 3 eindeutige Texte, alle gezaehlt
+
+    # Zweimal aufrufbar (nichts geht durch Wegnavigieren verloren)
+    assert client.get(f"/upload/result/{token}").status_code == 200
+    assert client.get(f"/upload/result/{token}").status_code == 200
+
+
+def test_running_job_shows_in_the_header_pill(tmp_path, monkeypatch):
+    from deepl_i18n.web import app as appmod
+
+    appmod._JOBS["hdrtok"] = {
+        "status": "running",
+        "done": 2,
+        "total": 5,
+        "result": None,
+        "error": None,
+        "title": "x.json",
+        "engine": "deepl",
+    }
+    try:
+        # Auf einer voellig anderen Seite (Settings) taucht die Pille auf.
+        html = create_app().test_client().get("/settings").data.decode()
+        assert "jobpill" in html
+        assert "Translating 2 / 5" in html
+        assert "/upload/result/hdrtok" in html
+    finally:
+        appmod._JOBS.pop("hdrtok", None)
+
+
 def test_upload_form_remembers_inputs_via_token(project):
     # "Back to Upload" darf die Eingaben nicht verlieren: /upload?token= fuellt das
     # Formular aus der Session vor und nennt die bereits hochgeladene Datei.
@@ -262,9 +333,13 @@ def test_upload_wizard_translates_with_local_engine(tmp_path, monkeypatch):
 
     res = client.post("/upload/translate", data={"token": token})
     assert res.status_code == 200
+    assert b"Translating" in res.data  # Fortschrittsseite, Job laeuft im Hintergrund
+    assert _wait_done(client, token)["status"] == "done"
     assert captured["model"] == "some-model"
-    assert b"nuqneH" in res.data
-    assert b"Tokens this run" in res.data  # Tokens statt "billed characters"
+
+    result = client.get(f"/upload/result/{token}")
+    assert b"nuqneH" in result.data
+    assert b"Tokens this run" in result.data  # Tokens statt "billed characters"
 
 
 def test_no_config_dashboard_leads_with_the_upload_wizard(project):
