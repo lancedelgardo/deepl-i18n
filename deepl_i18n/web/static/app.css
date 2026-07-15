@@ -215,6 +215,7 @@ a { color: var(--accent); }
   padding-top: 14px; border-top: 1px dashed var(--border);
 }
 .trans-row .select { flex: 1; min-width: 150px; }
+.trans-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 
 /* --- Stats / Badges -------------------------------------------------- */
 .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }

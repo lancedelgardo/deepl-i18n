@@ -28,14 +28,15 @@
   // --- Busy-Zustand --------------------------------------------------------
   // Ein Uebersetzungslauf dauert mehrere Sekunden. Ohne Rueckmeldung wirkt die Seite
   // eingefroren und wird ein zweites Mal abgeschickt — das kostet echtes Kontingent.
+  // Nur der GEKLICKTE Button bekommt den Spinner (eine Karte hat mehrere: Preview/Check/
+  // Translate teilen sich ein Formular, damit override/lang fuer alle drei gelten).
   document.querySelectorAll('form.js-busy').forEach(function (form) {
-    form.addEventListener('submit', function () {
-      form.querySelectorAll('button[type=submit]').forEach(function (btn) {
-        if (btn.disabled) return;
-        const label = btn.dataset.busyLabel || 'Working …';
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spin"></span>' + label;
-      });
+    form.addEventListener('submit', function (e) {
+      const btn = e.submitter;
+      if (!btn || btn.disabled) return;
+      const label = btn.dataset.busyLabel || 'Working …';
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spin"></span>' + label;
     });
   });
 })();

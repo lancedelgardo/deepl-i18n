@@ -143,21 +143,32 @@ def create_app(config_path=None):
     @app.get("/estimate")
     def estimate():
         name = request.args.get("target", "")
+        lang = request.args.get("lang") or None
+        override = bool(request.args.get("override"))
         try:
             config, settings, _ = _settings_for(_cfg())
             tgt = core.get_target(config, name)
-            est = core.estimate(tgt["input_path"], tgt["output_dir"], settings)
+            est = core.estimate(
+                tgt["input_path"],
+                tgt["output_dir"],
+                settings,
+                lang_filter=lang.upper() if lang else None,
+                override=override,
+            )
         except ConfigError as e:
             return _error(str(e))
-        return _page("estimate", "estimate.html", est=est, title=name, current_target=name)
+        return _page("estimate", "estimate.html", est=est, title=name, current_target=name, override=override)
 
     @app.get("/check")
     def check():
         name = request.args.get("target", "")
+        lang = request.args.get("lang") or None
         try:
             config, settings, _ = _settings_for(_cfg())
             tgt = core.get_target(config, name)
-            issues = core.check_translations(tgt["input_path"], tgt["output_dir"], settings)
+            issues = core.check_translations(
+                tgt["input_path"], tgt["output_dir"], settings, lang_filter=lang.upper() if lang else None
+            )
         except ConfigError as e:
             return _error(str(e))
         return _page("check", "check.html", issues=issues, title=name, current_target=name)

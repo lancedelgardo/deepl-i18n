@@ -843,9 +843,12 @@ def check_translations(input_path, output_dir, settings, lang_filter=None):
     return issues
 
 
-def estimate(input_path, output_dir, settings, lang_filter=None):
+def estimate(input_path, output_dir, settings, lang_filter=None, override=False):
     """Reine Schaetzung (KEINE API-Aufrufe, kein Schreiben): wie viele Keys/Zeichen
-    fehlen je Sprache und passt es ins DeepL-Free-Kontingent. Fuer MCP/Skripte."""
+    fehlen je Sprache und passt es ins DeepL-Free-Kontingent. Fuer MCP/Skripte.
+
+    override=True schaetzt eine NEU-Uebersetzung: alle Keys zaehlen, nicht nur die
+    fehlenden — sonst zeigt die Vorschau nicht die Kosten des Laufs, den man vorhat."""
     if not os.path.exists(input_path):
         raise ConfigError(f"Master file not found: {input_path}")
     fmt, ext = formats.detect(input_path, settings.file_format)
@@ -871,7 +874,7 @@ def estimate(input_path, output_dir, settings, lang_filter=None):
             except ConfigError:
                 existing = {}
         cleaned = remove_obsolete_keys(master_data, existing)
-        missing = collect_missing_keys(master_data, cleaned)
+        missing = collect_missing_keys(master_data, cleaned, override=override)
         chars = sum(len(t) for _, t in missing)
         per_language[lang] = {"missing_keys": len(missing), "chars": chars}
         total_missing += len(missing)

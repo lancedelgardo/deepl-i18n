@@ -74,11 +74,10 @@
           {% endif %}
         </div>
 
-        <div class="tactions">
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('estimate', target=t.name) }}">Preview · Cost</a>
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('check', target=t.name) }}">Check</a>
-        </div>
-
+        {# Ein Formular fuer alle drei Aktionen, damit language/override/backup ueberall
+           gelten. Preview & Check gehen per GET (formaction+formmethod) an ihre Routen,
+           Translate per POST an das action des Formulars. Frueher waren Preview/Check
+           blosse Links, die den override-Haken nicht mitgeschickt haben. #}
         <form class="trans-row js-busy" method="post" action="{{ url_for('translate') }}">
           <input type="hidden" name="target" value="{{ t.name }}">
           <select class="select sm" name="lang" aria-label="Language">
@@ -87,7 +86,15 @@
           </select>
           <label class="check"><input type="checkbox" name="override"> override</label>
           <label class="check"><input type="checkbox" name="backup"> backup</label>
-          <button class="btn btn-sm" type="submit" data-busy-label="Translating …">Translate →</button>
+          <span class="trans-actions">
+            <button class="btn btn-ghost btn-sm" type="submit"
+              formaction="{{ url_for('estimate') }}" formmethod="get"
+              data-busy-label="Loading …">Preview · Cost</button>
+            <button class="btn btn-ghost btn-sm" type="submit"
+              formaction="{{ url_for('check') }}" formmethod="get"
+              data-busy-label="Checking …">Check</button>
+            <button class="btn btn-sm" type="submit" data-busy-label="Translating …">Translate →</button>
+          </span>
         </form>
       </div>
     {% endfor %}

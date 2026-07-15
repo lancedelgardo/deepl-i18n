@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- On the dashboard, the **override** checkbox (and the language dropdown) had no effect on
+  "Preview · Cost" or "Check": those were plain links that never carried the checkbox state,
+  and `estimate()` didn't support override at all — so the cost preview always showed only
+  the missing keys, even when you meant to re-translate everything. The three actions now
+  share one form, the preview reflects override (re-translating all keys, shown as such) and
+  the chosen language, and the "Translate now" button on the preview carries override through.
+
 ### Added
 
 - The standalone binary launched with no arguments (i.e. double-clicked) now starts the web

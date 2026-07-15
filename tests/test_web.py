@@ -152,6 +152,32 @@ def test_settings_page_without_config(project):
     assert create_app().test_client().get("/settings").status_code == 200
 
 
+def test_dashboard_actions_share_one_form_so_override_is_carried(project):
+    # Regression: Preview/Check waren blosse <a>-Links neben dem override-Haken und haben
+    # ihn nie mitgeschickt. Jetzt sind es Submit-Buttons EINES Formulars mit der Checkbox.
+    (project / "locales" / "de.json").write_text(json.dumps({"a": "Hallo"}), encoding="utf-8")
+    html = create_app().test_client().get("/").data.decode()
+    assert 'name="override"' in html
+    # Preview/Check in der Karte sind jetzt Submit-Buttons EINES Formulars (formaction),
+    # damit override/lang mitgehen — keine losen Links mehr.
+    assert 'formaction="/estimate"' in html and 'formaction="/check"' in html
+
+
+def test_estimate_route_honours_override(project):
+    # app-Ziel ist voll uebersetzt -> ohne override 0 Zeichen, mit override alle.
+    (project / "locales" / "de.json").write_text(json.dumps({"a": "Hallo"}), encoding="utf-8")
+    (project / "locales" / "fr.json").write_text(json.dumps({"a": "Salut"}), encoding="utf-8")
+    (project / "config.json").write_text(json.dumps(dict(BASE_CONFIG, output_languages=["DE"])), encoding="utf-8")
+    client = create_app().test_client()
+
+    plain = client.get("/estimate?target=app").data.decode()
+    over = client.get("/estimate?target=app&override=on").data.decode()
+
+    assert "Missing keys" in plain  # Spaltenkopf ohne override
+    assert "re-translating" in over  # Override-Hinweis nur mit override
+    assert "Keys to translate" in over
+
+
 def test_no_config_dashboard_leads_with_the_upload_wizard(project):
     # Erststart (kein config.json, z.B. nach Doppelklick der .exe): der Nutzer soll den
     # Wizard als "einfach ausprobieren"-Weg sehen, keinen CLI-Fehlertext.

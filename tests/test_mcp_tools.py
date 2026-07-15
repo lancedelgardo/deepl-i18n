@@ -31,6 +31,29 @@ def test_estimate_pure(tmp_path):
     assert r["per_language"]["DE"]["missing_keys"] == 2
 
 
+def test_estimate_override_counts_all_keys(tmp_path):
+    # Die Vorschau/Cost-Schaetzung muss override beachten — sonst zeigt sie die Kosten
+    # eines "nur fehlende"-Laufs, obwohl der Nutzer alles neu uebersetzen will. (Genau das
+    # war der Bug: der override-Haken im Dashboard blieb ohne Wirkung auf Preview.)
+    _setup(tmp_path)  # a ist in de.json vorhanden, b/c fehlen
+    s = build_settings({"source_lang": "EN", "output_languages": ["DE"]})
+
+    without = estimate(str(tmp_path / "en.json"), str(tmp_path), s)
+    with_override = estimate(str(tmp_path / "en.json"), str(tmp_path), s, override=True)
+
+    assert without["total_missing_keys"] == 2  # nur b, c
+    assert with_override["total_missing_keys"] == 3  # a, b, c
+    assert with_override["total_chars"] > without["total_chars"]
+
+
+def test_estimate_lang_filter(tmp_path):
+    _setup(tmp_path)
+    s = build_settings({"source_lang": "EN", "output_languages": ["DE", "FR"]})
+    r = estimate(str(tmp_path / "en.json"), str(tmp_path), s, lang_filter="FR")
+    assert r["languages"] == ["FR"]
+    assert set(r["per_language"]) == {"FR"}
+
+
 def test_mcp_dry_run_estimate(tmp_path):
     cfg = _setup(tmp_path)
     r = M.dry_run_estimate("app", config=cfg)
