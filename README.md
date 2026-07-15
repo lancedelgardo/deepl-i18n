@@ -497,12 +497,18 @@ eval "$(register-python-argcomplete deepl-i18n)"
 
 ## Development
 
+Locked with [uv](https://docs.astral.sh/uv/) for reproducible installs (`uv.lock`):
+
 ```bash
-pip install -e .[dev]   # installs pytest + all optional backends (ruamel.yaml, flask, …)
-pytest -q               # runs the offline test suite (no DeepL calls)
+uv sync --extra dev              # .venv with pytest + all optional backends
+uv run --frozen pytest -q        # offline test suite (no DeepL calls)
 ```
 
-CI runs the suite on Python 3.10–3.13 via GitHub Actions (`.github/workflows/ci.yml`).
+Plain pip works too: `pip install -e .[dev] && pytest -q`. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
+CI runs the suite on Python 3.10–3.13 via GitHub Actions (`.github/workflows/ci.yml`),
+installing exactly the versions pinned in `uv.lock`.
 
 ## Roadmap
 

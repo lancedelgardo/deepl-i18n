@@ -18,17 +18,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
-          python-version: "3.12"
-      # mcp gehoert dazu: das Binary ist die EINZIGE ausfuehrbare Datei, die ein
-      # Nutzer ohne Python bekommt — und `deepl-i18n mcp` ist dort der MCP-Server.
-      - name: Install
-        run: pip install ".[yaml,po,ui,rich,mcp]" pyinstaller
+          version: "0.11.28"
+      # Reproduzierbar aus uv.lock (--frozen). mcp gehoert dazu: das Binary ist die EINZIGE
+      # ausfuehrbare Datei, die ein Nutzer ohne Python bekommt — und `deepl-i18n mcp` ist
+      # dort der MCP-Server. Python-Version via uv gepinnt (wie zuvor 3.12).
+      - name: Install (locked)
+        run: uv sync --frozen --python 3.12 --extra yaml --extra po --extra ui --extra rich --extra mcp
       # Die .spec buendelt Templates/Statics und README/CHANGELOG. Ohne sie startet zwar
-      # die CLI, aber jede Seite der Web-UI wirft TemplateNotFound.
+      # die CLI, aber jede Seite der Web-UI wirft TemplateNotFound. pyinstaller ist ein
+      # reines Build-Tool (nicht im Runtime-Lock) — auf den Major gepinnt.
       - name: Build binary
-        run: pyinstaller deepl-i18n.spec --noconfirm
+        run: uv run --frozen --python 3.12 --with "pyinstaller>=6,<7" pyinstaller deepl-i18n.spec --noconfirm
       - name: Rename per OS
         shell: bash
         run: |
@@ -39,6 +42,8 @@ jobs:
             *)       mv deepl-i18n deepl-i18n-linux-x64 ;;
           esac
       - name: Attach to release
-        uses: softprops/action-gh-release@v2
+        # Auf Commit-SHA gepinnt (statt @v2): ein bewegliches Tag koennte auf einen
+        # manipulierten Commit umgebogen werden, der hier mit contents:write laeuft.
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: dist/deepl-i18n-*
