@@ -6,7 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+
+- The standalone binary launched with no arguments (i.e. double-clicked) now starts the web
+  UI and opens the browser, instead of printing an argparse error into a console window that
+  flashes and closes. Explicit subcommands and the pip CLI are unchanged.
+
+### Changed
+
+- Reworked the first-run experience. With no `config.json` (the state you land in after
+  double-clicking the binary) the dashboard now leads with a plain-language choice — "Just
+  try it" (the upload wizard, no setup) vs. "Set up a project" (a `config.json` for repeated
+  runs) — instead of a CLI-flavoured "config not found, copy config.example.json, pass
+  --config" error. A config with no targets is no longer a blank dead-end but an explicit
+  "no targets yet" card that points at Settings and the wizard.
 
 ## [1.0.0] — 2026-07-14
 

@@ -131,7 +131,14 @@ def create_app(config_path=None):
                         "key_count": _master_key_count(tgt.get("input_path", ""), settings),
                     }
                 )
-        return _page("dashboard", "dashboard.html", targets=targets, langs=langs, config_error=error)
+        return _page(
+            "dashboard",
+            "dashboard.html",
+            targets=targets,
+            langs=langs,
+            config_error=error,
+            config_path=config_store.config_path(_cfg()),
+        )
 
     @app.get("/estimate")
     def estimate():

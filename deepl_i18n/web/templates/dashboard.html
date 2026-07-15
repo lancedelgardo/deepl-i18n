@@ -21,17 +21,44 @@
 {% endif %}
 
 {% if config_error %}
-  <div class="errbox">
-    <div class="eico">!</div>
-    <h3>No config loaded</h3>
-    <p>{{ config_error }}</p>
-    <div style="display: flex; gap: 10px; justify-content: center">
-      <a class="btn btn-ghost" href="{{ url_for('settings') }}">Create a config</a>
-      <a class="btn" href="{{ url_for('upload') }}">Go to the upload wizard</a>
+  {# Erststart (kein config.json — z.B. nach Doppelklick der .exe). Kein CLI-Fehlertext,
+     sondern zwei klare Wege: der Wizard fuer "einfach ausprobieren" (kein Setup), und der
+     Projektmodus fuer wiederkehrende Uebersetzung eigener Dateien. #}
+  <h3 class="hero-h">Welcome to deepl-i18n</h3>
+  <p class="hero-sub">Translate localization files with DeepL. Two ways to start:</p>
+  <div class="hero-cards">
+    <div class="hero-card hero-primary">
+      <div class="hero-ic">⬆</div>
+      <div class="hero-ct">Just try it</div>
+      <div class="hero-cd">Upload a file, pick target languages, download the translations as a
+        ZIP. No config, nothing to set up.</div>
+      <a class="btn" href="{{ url_for('upload') }}">Upload a file &amp; translate</a>
+    </div>
+    <div class="hero-card">
+      <div class="hero-ic">⚙</div>
+      <div class="hero-ct">Set up a project</div>
+      <div class="hero-cd">Point a <code>config.json</code> at the locale files in your repo, then
+        re-translate only what's missing — again and again.</div>
+      <a class="btn btn-ghost" href="{{ url_for('settings') }}">Set up a config.json →</a>
     </div>
   </div>
+  <p class="hero-note">No <code>config.json</code> at <code>{{ config_path }}</code> yet — that's
+    fine for the upload wizard.</p>
 {% else %}
   <h3 class="sec-h">Configured targets · config.json</h3>
+  {% if not targets %}
+    {# config.json existiert, hat aber kein Target — sonst waere das Dashboard hier leer. #}
+    <div class="empty-card">
+      <div class="hero-ic">◔</div>
+      <div class="hero-ct">No targets yet</div>
+      <div class="hero-cd">A target points at a source file and an output folder. Add one in
+        Settings to translate it from here — or skip the config and use the upload wizard.</div>
+      <div class="empty-actions">
+        <a class="btn" href="{{ url_for('settings') }}">Add a target in Settings</a>
+        <a class="btn btn-ghost" href="{{ url_for('upload') }}">Use the upload wizard</a>
+      </div>
+    </div>
+  {% endif %}
   <div class="stack">
     {% for t in targets %}
       <div class="card">

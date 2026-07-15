@@ -493,6 +493,15 @@ def _maybe_argcomplete(parser):
 
 def main(argv=None):
     _console_utf8()
+
+    # Doppelklick im Explorer startet das Binary ohne Argumente. Statt einer argparse-
+    # Fehlermeldung, die im kurz aufblitzenden Konsolenfenster niemand liest, ist das
+    # sinnvollste Standardverhalten fuer eine .exe: die Web-UI hochfahren (oeffnet den
+    # Browser). Nur im gepackten Binary — die pip-CLI behaelt das uebliche
+    # "zeig die Hilfe, wenn kein Befehl kommt". `serve` bleibt weiter explizit aufrufbar.
+    if getattr(sys, "frozen", False) and not (argv if argv is not None else sys.argv[1:]):
+        argv = ["serve"]
+
     parser = build_parser()
     _maybe_argcomplete(parser)
     args = parser.parse_args(argv)

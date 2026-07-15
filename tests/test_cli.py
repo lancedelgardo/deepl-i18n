@@ -1,6 +1,7 @@
 """CLI --json-Ausgabe und rich-Ausgabepfade — offline."""
 
 import json
+import sys
 
 import deepl_i18n.console as console
 from deepl_i18n import cli
@@ -17,6 +18,32 @@ def _config(tmp_path):
     p = tmp_path / "config.json"
     p.write_text(json.dumps(cfg), encoding="utf-8")
     return str(p)
+
+
+def test_double_clicked_binary_starts_the_ui(monkeypatch):
+    # Doppelklick = Binary ohne Argumente. Das soll die UI hochfahren, nicht mit einer
+    # argparse-Fehlermeldung im kurz aufblitzenden Konsolenfenster sterben.
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    called = {}
+
+    def fake_serve(args):
+        called["cmd"] = args.command
+
+    monkeypatch.setitem(cli._COMMANDS, "serve", fake_serve)
+    rc = cli.main([])
+    assert called.get("cmd") == "serve"
+    assert rc == 0
+
+
+def test_no_args_without_binary_still_shows_usage(monkeypatch, capsys):
+    # In der pip-CLI (nicht frozen) bleibt das uebliche Verhalten: ohne Befehl -> Fehler.
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    try:
+        cli.main([])
+    except SystemExit as e:
+        assert e.code == 2  # argparse "required subcommand" fehlt
+    else:
+        raise AssertionError("expected argparse to exit")
 
 
 def test_check_json(tmp_path, capsys):

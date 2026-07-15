@@ -152,6 +152,30 @@ def test_settings_page_without_config(project):
     assert create_app().test_client().get("/settings").status_code == 200
 
 
+def test_no_config_dashboard_leads_with_the_upload_wizard(project):
+    # Erststart (kein config.json, z.B. nach Doppelklick der .exe): der Nutzer soll den
+    # Wizard als "einfach ausprobieren"-Weg sehen, keinen CLI-Fehlertext.
+    os.remove(project / "config.json")
+    html = create_app().test_client().get("/").data.decode()
+    assert "Just try it" in html
+    assert "Upload a file &amp; translate" in html
+    assert 'href="/upload"' in html
+    # kein CLI-Sprech im Browser
+    assert "config.example.json" not in html
+    assert "--config" not in html
+
+
+def test_config_without_targets_is_not_a_dead_end(project):
+    # config.json existiert, hat aber kein Target. Frueher zeigte das Dashboard nur eine
+    # Ueberschrift und darunter nichts.
+    (project / "config.json").write_text(
+        json.dumps({"source_lang": "EN", "output_languages": ["DE"], "targets": {}}), encoding="utf-8"
+    )
+    html = create_app().test_client().get("/").data.decode()
+    assert "No targets yet" in html
+    assert 'href="/settings"' in html and 'href="/upload"' in html
+
+
 def test_translate_page_shows_failed_keys(project, monkeypatch):
     # Ohne diesen Block stuende bei einem Totalausfall nur "0 keys translated" auf der
     # Seite — der Nutzer haette keinen Hinweis, dass DeepL gar nichts geliefert hat.
