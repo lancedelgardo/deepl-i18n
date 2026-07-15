@@ -42,7 +42,7 @@ removed, and placeholders are protected from corruption.
 
 ## Requirements
 
-- Python 3.13+
+- Python 3.10+
 - A DeepL API key
 - `deepl` (the only third-party dependency)
 

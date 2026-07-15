@@ -41,6 +41,21 @@ jobs:
             macOS)   mv deepl-i18n deepl-i18n-macos-x64 ;;
             *)       mv deepl-i18n deepl-i18n-linux-x64 ;;
           esac
+      # SHA-256 neben jedes Binary legen, damit ein Nutzer den Download verifizieren kann.
+      # sha256sum fehlt auf macOS-Runnern -> dort shasum -a 256 als Fallback.
+      - name: Checksum
+        shell: bash
+        run: |
+          cd dist
+          for f in deepl-i18n-*; do
+            case "$f" in *.sha256) continue ;; esac
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "$f" > "$f.sha256"
+            else
+              shasum -a 256 "$f" > "$f.sha256"
+            fi
+            cat "$f.sha256"
+          done
       - name: Attach to release
         # Auf Commit-SHA gepinnt (statt @v2): ein bewegliches Tag koennte auf einen
         # manipulierten Commit umgebogen werden, der hier mit contents:write laeuft.
