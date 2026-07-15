@@ -24,8 +24,10 @@
   <div class="row2">
     <div class="field">
       <label class="lbl" for="u-src">Source language</label>
+      {# kein autocomplete="off": das unterdrueckt in Chrome das Datalist-Dropdown beim
+         Klick ins Feld — dann sieht man keine Vorschlaege. #}
       <input class="input" id="u-src" name="source_lang" list="src-langs"
-        value="{{ prior.source_lang or 'EN' }}" autocomplete="off">
+        value="{{ prior.source_lang or 'EN' }}">
       <datalist id="src-langs">{% for l in source_languages %}<option value="{{ l }}">{% endfor %}</datalist>
     </div>
     <div class="field">
@@ -35,7 +37,7 @@
          (komma-getrennt) geschrieben, das der Server unveraendert liest. #}
       <input type="hidden" name="target_langs" id="u-tgt-value" value="{{ prior.target_langs or 'DE, FR, ES' }}">
       <div class="lchips" id="u-tgt-chips"></div>
-      <input class="input" id="u-tgt-add" list="tgt-langs" autocomplete="off"
+      <input class="input" id="u-tgt-add" list="tgt-langs"
         placeholder="add a language and press Enter" style="margin-top: 8px">
       <datalist id="tgt-langs">{% for l in languages %}<option value="{{ l }}">{% endfor %}</datalist>
     </div>
