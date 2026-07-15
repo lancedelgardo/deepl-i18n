@@ -17,6 +17,10 @@ removed, and placeholders are protected from corruption.
 > Optionally translate via a local LLM (LM Studio) instead of DeepL — see
 > [Local model](#local-model-lm-studio).
 
+<p align="center">
+  <img src="docs/screenshots/cli-dry-run.svg" alt="deepl-i18n dry run — per-language missing keys, characters billed, and whether it fits DeepL's free tier" width="840">
+</p>
+
 ## Features
 
 - **Incremental** — only missing/empty keys are translated; existing values stay untouched.
@@ -380,6 +384,17 @@ files never leave your machine.
 pip install deepl-i18n[ui]
 deepl-i18n serve            # opens http://127.0.0.1:8765 in your browser
 ```
+
+The **upload wizard** needs no `config.json` — drop a source file, pick the target languages
+(type-to-search or enter any code), choose DeepL or a local model, and preview before spending
+anything:
+
+![Upload wizard — source file, target-language chips, formality, context, and the DeepL / local-model engine toggle](docs/screenshots/ui-upload.png)
+
+The **cost preview** lists exactly which keys are missing per language, the characters DeepL
+would bill, and whether it fits the free tier — no API key required, no quota spent:
+
+![Preview & cost — stat tiles, a "fits the free tier" banner, and a per-language breakdown of missing keys and characters](docs/screenshots/ui-preview.png)
 
 Six pages:
 

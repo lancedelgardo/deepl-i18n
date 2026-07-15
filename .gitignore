@@ -8,6 +8,9 @@ apikey.txt
 *config.json
 !config.example.json
 
+# Backups written by --backup and the Settings page (next to config/locale files)
+*.bak
+
 # DeepL language-support cache (written into output dirs / cwd)
 supported_languages.json
 supported_source_languages.json
