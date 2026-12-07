@@ -47,7 +47,7 @@ class FakeTranslator:
 
 def _mock_deepl(monkeypatch, langs=("DE",)):
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", FakeTranslator)
+    monkeypatch.setattr(core.deepl, "DeepLClient", FakeTranslator)
     monkeypatch.setattr(
         core,
         "load_supported_languages",
@@ -245,7 +245,7 @@ def test_cancel_stops_the_run_and_keeps_partial(tmp_path, monkeypatch):
             return super().translate_text(text, **kwargs)
 
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", SlowTranslator)
+    monkeypatch.setattr(core.deepl, "DeepLClient", SlowTranslator)
     monkeypatch.setattr(
         core, "load_supported_languages", lambda t, p: {c: {"supports_formality": True} for c in ("DE", "FR", "ES")}
     )

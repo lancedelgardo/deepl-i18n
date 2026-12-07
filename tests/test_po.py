@@ -42,7 +42,7 @@ def _mock(monkeypatch, langs=("DE",)):
     # gettext_po bindet die Namen per `from .core import ...` -> im gp-Modul patchen
     monkeypatch.setattr(gp, "load_api_key", lambda: "key")
     monkeypatch.setattr(gp, "load_supported_languages", lambda t, p: {c: {"supports_formality": True} for c in langs})
-    monkeypatch.setattr(core.deepl, "Translator", FakeTranslator)  # deepl-Modul wird geteilt
+    monkeypatch.setattr(core.deepl, "DeepLClient", FakeTranslator)  # deepl-Modul wird geteilt
 
 
 def _po(tmp_path, plural_forms=2):

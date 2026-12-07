@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-07
+
+### Fixed
+
+- **MCP server works again on fresh installs.** `mcp` 2.x removed `FastMCP`, so
+  `pip install deepl-i18n[mcp]` pulled an incompatible SDK and `deepl-i18n mcp` failed with a
+  misleading "MCP SDK is missing" error. The `mcp` extra is now limited to `>=1.2,<2`, and an
+  incompatible installed version is reported as such.
+- Use `deepl.DeepLClient` instead of the deprecated `deepl.Translator` (no more
+  `DeprecationWarning`; prepares for the DeepL SDK 2.x). Minimum `deepl` is now `1.21`.
+
+### Security
+
+- Refreshed all locked dependencies (used by the Docker image and the standalone binaries).
+  Picks up fixes for advisories in `pyjwt` (→ 2.15), `urllib3` (→ 2.8) and `werkzeug` (→ 3.1.9).
+- Docker base image (`python:3.12-slim`) updated to the current digest.
+
+### Changed
+
+- Python 3.14 is now tested in CI and listed as supported.
+
 ## [1.0.0] — 2026-07-15
 
 First stable release. Full reference: see the **Documentation** page in the web UI
@@ -259,6 +280,7 @@ Initial public release.
 - API key from `DEEPL_API_KEY` env var or a `.env` file.
 - Offline test suite (pytest) and CI on Python 3.10–3.13.
 
-[Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/lancedelgardo/deepl-i18n/releases/tag/v0.1.0

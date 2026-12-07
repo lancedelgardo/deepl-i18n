@@ -1,11 +1,11 @@
 # Auf den Multi-Arch-Index-Digest gepinnt: reproduzierbare Builds, kein stilles
 # Nachladen eines neu getaggten (evtl. kompromittierten) Base-Images. Digest turnusmaessig
 # aktualisieren (docker buildx imagetools inspect python:3.12-slim).
-FROM python:3.12-slim@sha256:c3d81d25b3154142b0b42eb1e61300024426268edeb5b5a26dd7ddf64d9daf28
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # uv (gepinnt) installiert reproduzierbar aus uv.lock — exakt die festgeschriebenen,
 # inkl. transitiven Versionen, statt beim Build das jeweils Neueste zu ziehen.
-RUN pip install --no-cache-dir uv==0.11.28
+RUN pip install --no-cache-dir uv==0.13.13
 
 WORKDIR /app
 COPY . /app

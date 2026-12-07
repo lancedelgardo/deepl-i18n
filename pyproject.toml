@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepl-i18n"
-version = "1.0.0"
+version = "1.0.1"
 description = "DeepL-first translation of localization files (JSON, YAML, .arb, .strings, .properties, Android XML, CSV, gettext), with placeholder-safety, a web UI, an MCP server and a local-LLM fallback."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,16 +13,23 @@ authors = [{ name = "Lorenz Schubert" }]
 keywords = ["i18n", "l10n", "translation", "deepl", "localization", "json"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Topic :: Software Development :: Localization",
     "Environment :: Console",
 ]
-dependencies = ["deepl>=1.16,<2"]
+# >=1.21: DeepLClient (Translator ist deprecated und faellt mit 2.x weg).
+dependencies = ["deepl>=1.21,<2"]
 
 [project.optional-dependencies]
 yaml = ["ruamel.yaml>=0.18"]
-mcp = ["mcp>=1.2"]
+# mcp 2.x hat FastMCP entfernt (-> MCPServer, andere API). Bis zur Migration auf v1 begrenzen.
+mcp = ["mcp>=1.2,<2"]
 # markdown: rendert README/CHANGELOG auf der Doku- und Changelog-Seite. Fehlt es,
 # zeigt die UI den Rohtext statt einer Fehlerseite — deshalb kein Kern-Dependency.
 ui = ["flask>=3", "markdown>=3.5"]
@@ -38,6 +45,7 @@ dev = [
     "polib>=1.2",
     "rich>=13",
     "argcomplete>=3",
+    "mcp>=1.2,<2",
 ]
 
 [project.urls]

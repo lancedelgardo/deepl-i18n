@@ -766,7 +766,7 @@ def apply_translations(master, target, translations, prefix="", override=False):
 
 def print_usage(translator=None):
     if translator is None:
-        translator = deepl.Translator(load_api_key())
+        translator = deepl.DeepLClient(load_api_key())
     try:
         api_usage = translator.get_usage()
     except deepl.DeepLException as e:
@@ -927,7 +927,7 @@ def count_missing_units(input_path, output_dir, settings, lang_filter=None, over
 def get_usage_info(translator=None):
     """DeepL-Kontingent als strukturiertes dict (fuer MCP/Skripte). Kann ApiError werfen."""
     if translator is None:
-        translator = deepl.Translator(load_api_key())
+        translator = deepl.DeepLClient(load_api_key())
     try:
         usage = translator.get_usage()
     except deepl.DeepLException as e:
@@ -1150,7 +1150,7 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
         return _print_dry_run(input_path, output_dir, settings, lang_filter, override)
 
     key = load_api_key()
-    translator = deepl.Translator(key)
+    translator = deepl.DeepLClient(key)
     supported_lang_path = os.path.join(output_dir, "supported_languages.json")
 
     if not os.path.exists(input_path):
@@ -1220,7 +1220,7 @@ def run(input_path, output_dir, settings, dry_run=False, lang_filter=None, overr
                     return [f"\n{lang}: skipped — run aborted"], 0, [], None
                 try:
                     # eigener Translator pro Thread (eigene HTTP-Session)
-                    t = deepl.Translator(key)
+                    t = deepl.DeepLClient(key)
                     sf = supported_languages[lang]["supports_formality"]
                     lines, billed, lang_failures, reason = _translate_language(
                         t,
@@ -1344,7 +1344,7 @@ def translate_target(
     if not os.path.isdir(output_dir):
         raise ConfigError(f"Output directory not found: {output_dir}")
 
-    translator = deepl.Translator(api_key.strip() if api_key and api_key.strip() else load_api_key())
+    translator = deepl.DeepLClient(api_key.strip() if api_key and api_key.strip() else load_api_key())
     fmt, ext = formats.detect(input_path, settings.file_format)
     master_data = fmt.load(input_path)
     supported = load_supported_languages(translator, os.path.join(output_dir, "supported_languages.json"))

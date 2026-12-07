@@ -28,7 +28,7 @@ uv run --frozen --extra dev ruff format .          # auto-format
 uv run --frozen --extra dev pytest -q              # tests (or: pytest -q)
 ```
 
-CI runs `ruff check`, `ruff format --check` and `pytest` (Python 3.10–3.13) through uv
+CI runs `ruff check`, `ruff format --check` and `pytest` (Python 3.10–3.14) through uv
 against `uv.lock`. Optionally enable the git hooks with
 `pip install pre-commit && pre-commit install`.
 
@@ -44,7 +44,7 @@ logic behind small functions and test them with fakes (see `tests/test_batch.py`
 
 - Keep the only hard runtime dependency `deepl`. Extra features go behind optional extras
   (`[yaml]`, `[mcp]`) and lazy imports.
-- Add or update tests for any behaviour change; CI runs `pytest` on Python 3.10–3.13.
+- Add or update tests for any behaviour change; CI runs `pytest` on Python 3.10–3.14.
 - Match the existing style (plain `argparse`, small pure functions, clear error messages
   via `ConfigError`).
 - Never commit secrets or machine-specific files — `.env`, `apikey.txt`, `config.json`

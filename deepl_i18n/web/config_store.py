@@ -361,7 +361,7 @@ def known_source_languages():
 
         from ..core import load_api_key, load_source_languages
 
-        codes = load_source_languages(deepl.Translator(load_api_key()), path)
+        codes = load_source_languages(deepl.DeepLClient(load_api_key()), path)
         if codes:
             return sorted(codes), "DeepL source languages (cached)"
     except Exception:
@@ -401,7 +401,7 @@ def known_source_languages_named():
 
         from ..core import load_api_key, load_source_languages
 
-        data = load_source_languages(deepl.Translator(load_api_key()), path)
+        data = load_source_languages(deepl.DeepLClient(load_api_key()), path)
         if isinstance(data, dict) and data:
             return sorted(data.items())
     except Exception:

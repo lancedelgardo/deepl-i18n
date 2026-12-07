@@ -160,7 +160,7 @@ def run_po(path, settings, source_lang, target_lang=None, override=False, backup
         print("No .po files found.")
         return 0
 
-    translator = deepl.Translator(load_api_key())
+    translator = deepl.DeepLClient(load_api_key())
     supported = load_supported_languages(translator, os.path.join(os.getcwd(), "supported_languages.json"))
 
     total_billed = 0

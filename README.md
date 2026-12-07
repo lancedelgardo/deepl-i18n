@@ -522,7 +522,7 @@ uv run --frozen pytest -q        # offline test suite (no DeepL calls)
 Plain pip works too: `pip install -e .[dev] && pytest -q`. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-CI runs the suite on Python 3.10–3.13 via GitHub Actions (`.github/workflows/ci.yml`),
+CI runs the suite on Python 3.10–3.14 via GitHub Actions (`.github/workflows/ci.yml`),
 installing exactly the versions pinned in `uv.lock`.
 
 ## License

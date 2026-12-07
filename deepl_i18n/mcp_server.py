@@ -144,6 +144,18 @@ def build_server():
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError:
+        # Unterscheiden: SDK fehlt ganz vs. inkompatible Major-Version (mcp 2.x hat FastMCP entfernt).
+        try:
+            from importlib.metadata import PackageNotFoundError, version
+
+            installed = version("mcp")
+        except PackageNotFoundError:
+            installed = None
+        if installed:
+            raise SystemExit(
+                f"Incompatible MCP SDK version {installed} (deepl-i18n needs mcp 1.x). "
+                'Fix it with: pip install "mcp>=1.2,<2"'
+            )
         raise SystemExit("The MCP SDK is missing. Install it with: pip install deepl-i18n[mcp]")
     server = FastMCP("deepl-i18n")
     for tool in _TOOLS:

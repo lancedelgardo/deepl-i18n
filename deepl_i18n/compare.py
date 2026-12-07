@@ -50,7 +50,7 @@ def run_compare(output_dir, settings, lang, model=DEFAULT_MODEL):
     ref_path = os.path.join(output_dir, f"{ref_name}.{ext}")
     ref = flatten(fmt.load(ref_path)) if os.path.exists(ref_path) else {}
 
-    translator = deepl.Translator(core.load_api_key())
+    translator = deepl.DeepLClient(core.load_api_key())
     supported = core.load_supported_languages(translator, os.path.join(output_dir, "supported_languages.json"))
     if lang not in supported:
         print(f"ERROR: Language {lang} is not supported by DeepL.")

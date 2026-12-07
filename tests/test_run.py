@@ -41,7 +41,7 @@ class FakeTranslator:
 def _setup(tmp_path, monkeypatch):
     (tmp_path / "en.json").write_text(json.dumps({"a": "Hi {{n}}", "b": "Bye"}), encoding="utf-8")
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", FakeTranslator)
+    monkeypatch.setattr(core.deepl, "DeepLClient", FakeTranslator)
     monkeypatch.setattr(
         core,
         "load_supported_languages",
@@ -107,7 +107,7 @@ class BrokenTranslator(FakeTranslator):
 
 def _setup_broken(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
-    monkeypatch.setattr(core.deepl, "Translator", BrokenTranslator)
+    monkeypatch.setattr(core.deepl, "DeepLClient", BrokenTranslator)
     monkeypatch.setattr(core.time, "sleep", lambda s: None)  # Retry-Wartezeit ueberspringen
 
 

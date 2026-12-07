@@ -130,7 +130,7 @@ def test_translate_target_saves_partial_and_skips_remaining_languages(tmp_path, 
     settings = _project(tmp_path)
     t = DyingTranslator(deepl.QuotaExceededException("quota"), ok_batches=1)
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", lambda key: t)
+    monkeypatch.setattr(core.deepl, "DeepLClient", lambda key: t)
     monkeypatch.setattr(
         core,
         "load_supported_languages",
@@ -159,7 +159,7 @@ def test_total_failure_writes_no_file_at_all(tmp_path, monkeypatch):
     settings = _project(tmp_path)
     t = DyingTranslator(deepl.ConnectionException("down"), ok_batches=0)
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", lambda key: t)
+    monkeypatch.setattr(core.deepl, "DeepLClient", lambda key: t)
     monkeypatch.setattr(
         core,
         "load_supported_languages",
@@ -177,7 +177,7 @@ def test_total_failure_leaves_an_existing_file_untouched(tmp_path, monkeypatch):
     (tmp_path / "en-us.json").write_text(json.dumps({"0": "hand-written"}), encoding="utf-8")
     t = DyingTranslator(deepl.ConnectionException("down"), ok_batches=0)
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", lambda key: t)
+    monkeypatch.setattr(core.deepl, "DeepLClient", lambda key: t)
     monkeypatch.setattr(
         core,
         "load_supported_languages",
@@ -194,7 +194,7 @@ def test_run_reports_the_abort_and_exits_nonzero(tmp_path, monkeypatch, capsys):
     settings = _project(tmp_path)
     t = DyingTranslator(deepl.ConnectionException("network is down"), ok_batches=1)
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", lambda key: t)
+    monkeypatch.setattr(core.deepl, "DeepLClient", lambda key: t)
     monkeypatch.setattr(
         core,
         "load_supported_languages",
@@ -223,7 +223,7 @@ def test_usage_failure_does_not_kill_a_finished_run(tmp_path, monkeypatch, capsy
             raise deepl.ConnectionException("down")
 
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", lambda key: OkButNoUsage())
+    monkeypatch.setattr(core.deepl, "DeepLClient", lambda key: OkButNoUsage())
     monkeypatch.setattr(core, "load_supported_languages", lambda tr, p: {"EN-US": {"supports_formality": True}})
 
     code = core.run(str(tmp_path / "de.json"), str(tmp_path), settings)
@@ -280,7 +280,7 @@ def test_web_shows_a_message_instead_of_a_500(tmp_path, monkeypatch):
     # Nichts weiter gemockt: der erste echte API-Kontakt ist die Sprachliste (kein Cache
     # im frischen Verzeichnis) — genau dort schlug frueher der ungefangene Fehler durch.
     monkeypatch.setattr(core, "load_api_key", lambda: "key")
-    monkeypatch.setattr(core.deepl, "Translator", lambda key: DyingTranslator(deepl.AuthorizationException("nope")))
+    monkeypatch.setattr(core.deepl, "DeepLClient", lambda key: DyingTranslator(deepl.AuthorizationException("nope")))
 
     client = create_app(config_path=str(tmp_path / "config.json")).test_client()
     r = client.post("/translate", data={"target": "app"})

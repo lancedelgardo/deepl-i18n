@@ -430,7 +430,7 @@ def _cmd_glossary(args):
     # api_call: macht aus einer deepl-Exception einen ApiError mit lesbarer Meldung —
     # main() faengt ihn, statt dem Nutzer einen Traceback zu zeigen.
     if args.glossary_command == "list":
-        translator = deepl.Translator(load_api_key())
+        translator = deepl.DeepLClient(load_api_key())
         glossaries = api_call(translator.list_glossaries)
         if not glossaries:
             print("No glossaries stored at DeepL.")
@@ -441,7 +441,7 @@ def _cmd_glossary(args):
         return 0
 
     if args.glossary_command == "delete":
-        translator = deepl.Translator(load_api_key())
+        translator = deepl.DeepLClient(load_api_key())
         if args.all:
             glossaries = api_call(translator.list_glossaries)
             for g in glossaries:

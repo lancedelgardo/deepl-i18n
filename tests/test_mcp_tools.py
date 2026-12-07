@@ -2,7 +2,10 @@
 Importiert deepl_i18n.mcp_server (FastMCP wird erst in build_server() importiert,
 daher kein mcp-SDK noetig)."""
 
+import asyncio
 import json
+
+import pytest
 
 from deepl_i18n import mcp_server as M
 from deepl_i18n.core import build_settings, estimate
@@ -96,3 +99,12 @@ def test_mcp_rejects_output_dir_outside_root(tmp_path, monkeypatch):
     r = M.dry_run_estimate("app", config=str(project / "config.json"))
     assert "error" in r
     assert "outside" in r["error"].lower()
+
+
+def test_build_server_registers_all_tools():
+    """Baut den echten Server mit dem installierten mcp-SDK — faengt API-Brueche
+    (z.B. mcp 2.x ohne FastMCP) ab, die die reinen Tool-Funktionstests nicht sehen."""
+    pytest.importorskip("mcp")
+    server = M.build_server()
+    names = {t.name for t in asyncio.run(server.list_tools())}
+    assert names == {t.__name__ for t in M._TOOLS}
