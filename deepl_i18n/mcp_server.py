@@ -139,25 +139,38 @@ def translate_missing(target: str, lang: str | None = None, config: str | None =
 _TOOLS = [dry_run_estimate, check_integrity, deepl_usage, translate_missing]
 
 
-def build_server():
-    """Baut den FastMCP-Server (mcp-SDK erforderlich)."""
+def _server_class():
+    """Liefert die Server-Klasse des installierten mcp-SDK: ``MCPServer`` (mcp 2.x) oder
+    ``FastMCP`` (mcp 1.x). Beide haben fuer unsere Zwecke dieselbe API (tool(), run())."""
+    try:
+        from mcp.server.mcpserver import MCPServer
+
+        return MCPServer
+    except ImportError:
+        pass
     try:
         from mcp.server.fastmcp import FastMCP
-    except ImportError:
-        # Unterscheiden: SDK fehlt ganz vs. inkompatible Major-Version (mcp 2.x hat FastMCP entfernt).
-        try:
-            from importlib.metadata import PackageNotFoundError, version
 
-            installed = version("mcp")
-        except PackageNotFoundError:
-            installed = None
-        if installed:
-            raise SystemExit(
-                f"Incompatible MCP SDK version {installed} (deepl-i18n needs mcp 1.x). "
-                'Fix it with: pip install "mcp>=1.2,<2"'
-            )
-        raise SystemExit("The MCP SDK is missing. Install it with: pip install deepl-i18n[mcp]")
-    server = FastMCP("deepl-i18n")
+        return FastMCP
+    except ImportError:
+        pass
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+
+        installed = version("mcp")
+    except PackageNotFoundError:
+        installed = None
+    if installed:
+        raise SystemExit(
+            f"Unsupported MCP SDK version {installed} (deepl-i18n supports mcp 1.x and 2.x). "
+            'Fix it with: pip install "mcp>=1.2,<3"'
+        )
+    raise SystemExit("The MCP SDK is missing. Install it with: pip install deepl-i18n[mcp]")
+
+
+def build_server():
+    """Baut den MCP-Server (mcp-SDK 1.x oder 2.x erforderlich)."""
+    server = _server_class()("deepl-i18n")
     for tool in _TOOLS:
         server.tool()(tool)
     return server

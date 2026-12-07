@@ -36,3 +36,16 @@ jobs:
           version: "0.13.13"
       - name: Run tests
         run: uv run --frozen --python ${{ matrix.python-version }} --extra dev pytest -q
+
+  # Der Lock pinnt mcp 2.x; pyproject erlaubt aber auch 1.x (>=1.2,<3). Dieser Job prueft,
+  # dass der MCP-Server auch mit dem aelteren SDK (FastMCP statt MCPServer) baut.
+  test-mcp-v1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+      - name: MCP tests against mcp 1.x
+        run: uv run --frozen --python 3.12 --extra dev --with "mcp>=1.2,<2" pytest -q tests/test_mcp_tools.py

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepl-i18n"
-version = "1.0.1"
+version = "1.0.2"
 description = "DeepL-first translation of localization files (JSON, YAML, .arb, .strings, .properties, Android XML, CSV, gettext), with placeholder-safety, a web UI, an MCP server and a local-LLM fallback."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,8 +28,8 @@ dependencies = ["deepl>=1.21,<2"]
 
 [project.optional-dependencies]
 yaml = ["ruamel.yaml>=0.18"]
-# mcp 2.x hat FastMCP entfernt (-> MCPServer, andere API). Bis zur Migration auf v1 begrenzen.
-mcp = ["mcp>=1.2,<2"]
+# mcp 1.x (FastMCP) und 2.x (MCPServer) werden beide unterstuetzt, siehe mcp_server._server_class.
+mcp = ["mcp>=1.2,<3"]
 # markdown: rendert README/CHANGELOG auf der Doku- und Changelog-Seite. Fehlt es,
 # zeigt die UI den Rohtext statt einer Fehlerseite — deshalb kein Kern-Dependency.
 ui = ["flask>=3", "markdown>=3.5"]
@@ -45,7 +45,7 @@ dev = [
     "polib>=1.2",
     "rich>=13",
     "argcomplete>=3",
-    "mcp>=1.2,<2",
+    "mcp>=1.2,<3",
 ]
 
 [project.urls]

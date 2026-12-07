@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-07
+
+### Changed
+
+- **MCP SDK 2.x support.** The MCP server now works with both `mcp` 1.x (`FastMCP`) and 2.x
+  (`MCPServer`); the `mcp` extra allows `>=1.2,<3`. Installing deepl-i18n next to other tools
+  that need `mcp` 2.x no longer conflicts. The standalone binaries now ship `mcp` 2.x.
+
 ## [1.0.1] — 2026-12-07
 
 ### Fixed
@@ -280,7 +288,8 @@ Initial public release.
 - API key from `DEEPL_API_KEY` env var or a `.env` file.
 - Offline test suite (pytest) and CI on Python 3.10–3.13.
 
-[Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/lancedelgardo/deepl-i18n/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lancedelgardo/deepl-i18n/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/lancedelgardo/deepl-i18n/releases/tag/v0.1.0

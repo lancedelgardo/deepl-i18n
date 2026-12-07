@@ -108,3 +108,13 @@ def test_build_server_registers_all_tools():
     server = M.build_server()
     names = {t.name for t in asyncio.run(server.list_tools())}
     assert names == {t.__name__ for t in M._TOOLS}
+
+
+def test_server_class_matches_installed_sdk():
+    """mcp 2.x -> MCPServer, mcp 1.x -> FastMCP (CI testet beide Majors)."""
+    from importlib.metadata import version
+
+    pytest.importorskip("mcp")
+    major = int(version("mcp").split(".")[0])
+    expected = "MCPServer" if major >= 2 else "FastMCP"
+    assert M._server_class().__name__ == expected
